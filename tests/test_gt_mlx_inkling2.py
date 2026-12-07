@@ -529,8 +529,35 @@ def test_toy_inkling2_loop_gt_mlx_and_gt_kv_metal() -> None:
             alloc_sm = sum(int(c_sm[gv.visit_idx][0].keys[0].shape[2]) for gv in gvs_sm)
             assert alloc_sm <= sum(meta_sm["global_budgets"])
 
+        # Singleton final prefill chunk (63 + 1 = 64) with max_tokens=1 through public generate_inkling2_greedy
+        # under BOTH LoopWorkbench and 16-bit parity must NEVER overshoot allocated buffer slots
+        for pol_sg in ("GTKV_4Bit_SO4_LoopWorkbench", "GTKV_16Bit_SO4_Parity"):
+            c_sg, gvs_sg, meta_sg = gkl.make_inkling2_gtkv_cache(lm, policy=pol_sg, max_global_slots=64)  # type: ignore[arg-type]
+            gen_sg, stats_sg = gkl.generate_inkling2_greedy(
+                lm,
+                mx.array(rng.integers(0, 256, size=(1, 64), dtype=np.int32)),
+                c_sg,
+                gvs_sg,
+                policy=pol_sg,  # type: ignore[arg-type]
+                target_budgets=meta_sg["global_budgets"],
+                max_tokens=1,
+                eos_token_id=None,
+                chunk_size=63,
+                keep_tail=64,
+            )
+            assert len(gen_sg) == 1
+            mx.eval(*[c_sg[gv.visit_idx][0].active_kv() for gv in gvs_sg])
+            assert stats_sg["global_sizes"] == [64] * len(gvs_sg)
+            alloc_sg = [
+                int(c_sg[gv.visit_idx][0].keys[0].shape[2])
+                if not isinstance(c_sg[gv.visit_idx][0].keys, mx.array)
+                else int(c_sg[gv.visit_idx][0].keys.shape[2])
+                for gv in gvs_sg
+            ]
+            assert sum(alloc_sg) == sum(meta_sg["global_budgets"])
+
         # Asymmetric 8-pass LoopWorkbench 128 MiB (14,560 avg slots/pass, bf16) 14,559 -> 14,560 physical buffer cap check
-        wb_budgets = [11288, 14800, 15792, 16096, 16096, 15792, 15328, 11288]  # sum == 8 * 14560 == 116480
+        wb_budgets = [12561, 14829, 17417, 15993, 15569, 16095, 12728, 11288]  # exact Wave 15 128 MiB budgets (sum == 116480)
         wb_kvs = [
             MLXQuantizedRollingKVCache(max_size=b_i, bits=4, group_size=64, use_so4_rotor=True) for b_i in wb_budgets
         ]
@@ -538,11 +565,12 @@ def test_toy_inkling2_loop_gt_mlx_and_gt_kv_metal() -> None:
         v_pre = mx.zeros((1, 8, 14559, 128), dtype=mx.bfloat16)
         k_one = mx.zeros((1, 8, 1, 128), dtype=mx.bfloat16)
         v_one = mx.zeros((1, 8, 1, 128), dtype=mx.bfloat16)
-        eff_step = gkl.waterfill_active_global_budgets([14560] * 8, wb_budgets, min_slots=70)
-        for kv_i, b_lim in zip(wb_kvs, eff_step):
+        for kv_i in wb_kvs:
             kv_i.update_and_fetch(k_pre, v_pre)
-            kv_i._alloc_cap = int(b_lim)
+        gkl._assign_step_alloc_caps(wb_kvs, wb_budgets, incoming_tokens=1, min_slots=70)
+        for kv_i in wb_kvs:
             kv_i.update_and_fetch(k_one, v_one)
+        mx.eval(*[kv_i.active_kv() for kv_i in wb_kvs])
         assert [kv_i.size() for kv_i in wb_kvs] == [14560] * 8
         assert [int(kv_i.keys[0].shape[2]) for kv_i in wb_kvs] == [14560] * 8
         assert sum(kv_i.nbytes for kv_i in wb_kvs) == 134_184_960 <= 128 * (1024**2)

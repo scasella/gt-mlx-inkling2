@@ -944,6 +944,33 @@ def compact_inkling2_global_caches(
     }
 
 
+def _assign_step_alloc_caps(
+    g_kvs: Sequence[Any],
+    target_budgets: Sequence[int],
+    *,
+    incoming_tokens: int,
+    min_slots: int,
+    max_step_slack: int = 64,
+) -> list[int]:
+    """Assign per-pass ``_alloc_cap`` so total allocated buffer slots never exceed ``sum(target_budgets)``.
+
+    When well below the global cap, grants up to ``max_step_slack`` (64) slots of amortized
+    decode pre-allocation headroom per pass so throughput is preserved; near the cap boundary
+    (e.g. singleton prefill or 14,559 -> 14,560), slack shrinks cleanly to 0 so neither
+    ``LoopWorkbench`` nor ``Uniform`` nor 16-bit parity overshoots the physical KV budget.
+    """
+    cur_sizes = [int(kv.size()) for kv in g_kvs]
+    next_sizes = [sz + max(0, int(incoming_tokens)) for sz in cur_sizes]
+    eff_cap = waterfill_active_global_budgets(next_sizes, target_budgets, min_slots=min_slots)
+    n_g = max(1, len(g_kvs))
+    total_cap = sum(int(b) for b in target_budgets)
+    rem_slack = max(0, total_cap - sum(int(b) for b in eff_cap))
+    per_pass_slack = min(int(max_step_slack), rem_slack // n_g)
+    for kv, b_lim in zip(g_kvs, eff_cap):
+        kv._alloc_cap = int(b_lim) + int(per_pass_slack)
+    return eff_cap
+
+
 def prefill_inkling2_chunked(
     model: Any,
     input_ids: Any,
@@ -1006,6 +1033,18 @@ def prefill_inkling2_chunked(
                 for kv in g_kvs:
                     kv._obs_capture_req = None
 
+            if policy != "Uncompressed_Global_BF16_KV" and target_budgets is not None:
+                post_chunk_min_pf = min(int(kv.size()) + int(chunk.shape[1]) for kv in g_kvs)
+                _, _, min_slots_pf = _effective_sink_tail(
+                    int(cfg.k_sink), int(keep_tail), target_budgets, cur_min_len=post_chunk_min_pf
+                )
+                _assign_step_alloc_caps(
+                    g_kvs,
+                    target_budgets,
+                    incoming_tokens=int(chunk.shape[1]),
+                    min_slots=min_slots_pf,
+                )
+
             out = lm(chunk, cache=cache, skip_logits=(not is_last))
             if is_last:
                 last_logits = out.logits
@@ -1046,6 +1085,8 @@ def prefill_inkling2_chunked(
         for kv in g_kvs:
             kv._capture_smoothing_sink = None
             kv._obs_capture_req = None
+            if hasattr(kv, "_alloc_cap"):
+                kv._alloc_cap = None
 
     elapsed = max(time.perf_counter() - t0, 1e-6)
     return last_logits, {
@@ -1117,17 +1158,26 @@ def generate_inkling2_greedy(
     total_slot_cap = sum(int(b) for b in target_budgets) if target_budgets is not None else 0
     decode_compactions = 0
 
-    def _sync_alloc_caps_and_trim(eff_cap: Sequence[int]) -> None:
-        for kv, b_lim in zip(g_kvs, eff_cap):
-            kv._alloc_cap = int(b_lim)
+    def _sync_alloc_caps_and_trim(*, incoming_tokens: int) -> None:
+        if target_budgets is None:
+            return
+        _assign_step_alloc_caps(
+            g_kvs,
+            target_budgets,
+            incoming_tokens=incoming_tokens,
+            min_slots=min_slots,
+        )
         alloc_total = sum(
-            int(kv.keys[0].shape[2]) if (getattr(kv, "keys", None) is not None and not isinstance(kv.keys, mx.array)) else int(kv.size())
+            int(kv.keys[0].shape[2])
+            if (getattr(kv, "keys", None) is not None and not isinstance(kv.keys, mx.array))
+            else (int(kv.keys.shape[2]) if getattr(kv, "keys", None) is not None else int(kv.size()))
             for kv in g_kvs
         )
         if total_slot_cap > 0 and alloc_total > total_slot_cap:
             for kv in g_kvs:
                 if hasattr(kv, "trim_to_active"):
                     kv.trim_to_active()
+            mx.eval(*[kv.active_kv() for kv in g_kvs])
 
     def _enforce_decode_budget(*, reserve_for_next_append: bool) -> None:
         nonlocal decode_compactions
@@ -1158,7 +1208,7 @@ def generate_inkling2_greedy(
             )
             if res.get("compacted"):
                 decode_compactions += 1
-        _sync_alloc_caps_and_trim(eff_cap)
+        _sync_alloc_caps_and_trim(incoming_tokens=(1 if reserve_for_next_append else 0))
 
     t0 = time.perf_counter()
     try:

@@ -119,6 +119,12 @@ class MLXRollingKVCache:
         if num_steps == 1:
             if self.keys is None or (prev_len + 1) > int(self.keys.shape[2]):
                 step = self.decode_step
+                alloc_limit = getattr(self, "_alloc_cap", None)
+                if alloc_limit is None:
+                    alloc_limit = self.max_size
+                if alloc_limit is not None:
+                    cap_rem = int(alloc_limit) - prev_len
+                    step = max(1, min(step, cap_rem)) if cap_rem > 0 else 1
                 new_k = mx.zeros((bsz, n_kv_heads, step, k_head_dim), dtype=keys.dtype)
                 new_v = mx.zeros((bsz, n_kv_heads, step, v_head_dim), dtype=values.dtype)
                 new_p = mx.full((n_kv_heads, step), -1, dtype=mx.int32)
@@ -154,12 +160,14 @@ class MLXRollingKVCache:
         return self.keys, self.values
 
     def trim_to_active(self) -> None:
-        """Trim any trailing unused decode pre-allocation padding down to exact ``self._len``."""
+        """Materialize fresh contiguous buffers of exact length ``self._len`` (releasing any larger backing buffer)."""
         if self.keys is None or self.values is None or self.kept_positions is None:
             return
-        if int(self.keys[0].shape[2]) > self._len:
-            self.keys, self.values = tree_map(lambda x: x[..., : self._len, :], (self.keys, self.values))
-            self.kept_positions = self.kept_positions[:, : self._len]
+        if int(self.keys.shape[2]) > self._len:
+            idx_t = mx.arange(self._len, dtype=mx.int32)
+            self.keys = mx.take(self.keys, idx_t, axis=2)
+            self.values = mx.take(self.values, idx_t, axis=2)
+            self.kept_positions = mx.take(self.kept_positions, idx_t, axis=1)
 
     def compact(self, keep_indices: mx.array) -> None:
         """Compact active KV entries to ``keep_indices: (H_kv, B_l)`` while preserving ``offset``."""
@@ -397,12 +405,14 @@ class MLXQuantizedRollingKVCache:
         return self.keys, self.values
 
     def trim_to_active(self) -> None:
-        """Trim any trailing unused decode pre-allocation padding down to exact ``self._len``."""
+        """Materialize fresh contiguous buffers of exact length ``self._len`` (releasing any larger backing buffer)."""
         if self.keys is None or self.values is None or self.kept_positions is None:
             return
         if int(self.keys[0].shape[2]) > self._len:
-            self.keys, self.values = tree_map(lambda x: x[..., : self._len, :], (self.keys, self.values))
-            self.kept_positions = self.kept_positions[:, : self._len]
+            idx_t = mx.arange(self._len, dtype=mx.int32)
+            self.keys = tuple(mx.take(x, idx_t, axis=2) for x in self.keys)  # type: ignore[assignment]
+            self.values = tuple(mx.take(x, idx_t, axis=2) for x in self.values)  # type: ignore[assignment]
+            self.kept_positions = mx.take(self.kept_positions, idx_t, axis=1)
 
     def compact(self, keep_indices: mx.array) -> None:
         """Compact quantized ``(w_q, scales, biases)`` to ``keep_indices: (H_kv, B_l)``."""

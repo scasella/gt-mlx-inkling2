@@ -351,13 +351,15 @@ def run_waterfill_16k_kl_audit(
         except Exception:
             _repo_rev = "unknown"
 
+        WAVE15_LOCKED_DENSE16K_SHA256 = "18d8a412e943e1396f26d52a8dc5865ed679f99f25da902af1a263a99d631dd2"
         payload = {
             "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "repo_commit": _repo_rev,
             "waterfill_algorithm_commit": "57df5a0",
             "dynamic_waterfill": True,
             "corpus_tag": corpus_tag,
-            "corpus_matches_wave15_locked": bool(corpus_tag == "wave15_locked_dense16k_ctx0"),
+            "expected_wave15_locked_corpus_sha256": WAVE15_LOCKED_DENSE16K_SHA256,
+            "corpus_matches_wave15_locked": bool(corpus_sha == WAVE15_LOCKED_DENSE16K_SHA256),
             "corpus_tokens_sha256": corpus_sha,
             "prefix_tokens": 16384,
             "eval_tokens": int(len(ref_nll)),
