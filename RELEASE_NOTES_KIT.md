@@ -41,7 +41,7 @@ Today we are releasing two **100% native `mlx_vlm.load` Drop-In checkpoints** (s
 - **Cross-Tier Inversion:** Our `9.06 GiB` `2-bit` Drop-In beats `VisualInference` `2-bit` by **`+52.50 pp` on `GSM8K`** (`91.67%` vs `39.17%`, `63 vs 0` discordant, `McNemar p = 2.17e-19`), **`+16.50 pp` on `Pooled-400`** (`80.50%` vs `64.00%`, `p = 2.40e-13`), and **`-31.3%` Teacher `KL`** (`32/32` sequences won, `Wilcoxon p = 4.66e-10`)—and **beats `VisualInference` `3-bit` (`11.91 GiB`)** by **`+6.00 pp` on `Pooled-400`** (`80.50%` vs `74.50%`) and **`+25.84 pp` on `GSM8K`** (`91.67%` vs `65.83%`) while saving **`2.85 GiB` RAM**.
 - **24 GB Flagship (`11.91 GiB`):** `GT-MLX 3-bit Drop-In` reaches `0.02133` nats Teacher `KL` (`93.98%` top-1), `68.75%` `MBPP-Verified pass@1`, and `+20.83 pp` on `GSM8K` (`86.67%` vs `65.83%`, `p = 1.62e-06`) at `29.9 tok/s`.
 - **`128K` `GT-KV` (`8`-Global-Pass `SO(4)` `4-Bit`):** Leaves all `40` local windows, `48` short-conv states, and learned sinks untouched; compresses global KV **`32.1x`** (`4,112 -> 127.97 MiB`), hits **`30/30` (`100.0%`)** multi-needle retrieval vs `20/30` (`66.7%`) uncompressed `BF16` (Rank-2 Schur value leverage evicts repetitive CI logs), runs **`2.1x` faster** at `128K` (`29.4` vs `14.0 tok/s`), and keeps `128K` Peak Metal flat at **`11.38 GiB`** (`2-bit`) / **`14.19 GiB`** (`3-bit`). With `v1.1` dynamic water-filling (`57df5a0`), `16K` uses the full `127.969 MiB` (`0` stranded slots, `L23` `11,288 -> 11,799`) with `16K` dense codebase `KL` = `0.04602` nats (`SO(4)` Uniform: `0.01880` nats, `NoRotor`: `0.02592` nats).
-- **Candid Trade-Offs:** `Tool-JSON` (`N=40`) scored `36/40` (`2-bit`) and `37/40` (`3-bit`) vs `40/40` on `VisualInference` (`McNemar p = 0.125` / `0.25`, non-significant), reflecting slight sensitivity of rare JSON key syntax to `4-bit` `embed_tokens`/`r_proj`.
+- **Candid Trade-Offs:** `Tool-JSON` (`N=40`) scored `36/40` (`2-bit`) and `37/40` (`3-bit`) vs `40/40` on `VisualInference` (`McNemar p = 0.125` / `0.25`, non-significant), reflecting **`0` `<|content_invoke_tool_json|>` sequences in the `64 × 512` general-prose/code/math GPTQ calibration set** rather than `4-bit` `embed_tokens` alone (our `2Bank` ablation shared the exact same `4-bit` `embed_tokens` and hit `40/40`).
 
 *(Embed `assets/chart1_pareto_memory_vs_accuracy.png`, `assets/chart2_paired_benchmarks_and_kl.png`, `assets/chart3_loop_torque_bit_allocation.png`, `assets/chart4_gtkv_128k_long_context.png`)*
 
@@ -85,7 +85,7 @@ Only `8` of `48` passes are global attention (`40` are `1024`-token sliding wind
 
 
 **Limitations (nothing swept under the rug):**
-- `Tool-JSON` (`N=40`) dropped `3–4` strict schema edge cases (`36/40` on 2-bit, `37/40` on 3-bit vs `40/40` on `VI`, `McNemar p = 0.125`/`0.25` n.s.).
+- `Tool-JSON` (`N=40`) dropped `3–4` strict schema edge cases (`36/40` on 2-bit, `37/40` on 3-bit vs `40/40` on `VI`, `McNemar p = 0.125`/`0.25` n.s.), reflecting `0` `<|content_invoke_tool_json|>` sequences in the `64 × 512` general-prose/code/math GPTQ calibration set (rather than `4-bit` `embed_tokens` alone, since our `2Bank` run shared the exact same `4-bit` `embed_tokens` and hit `40/40`).
 - Benchmarks are native MLX `group_size=64` affine quants specifically for `Inkling-2-Mini` on Apple Silicon (M4 Pro `24 GB`).
 
 *(Attach `chart1_pareto_memory_vs_accuracy.png`, `chart2_paired_benchmarks_and_kl.png`, `chart3_loop_torque_bit_allocation.png`, `chart4_gtkv_128k_long_context.png`)*

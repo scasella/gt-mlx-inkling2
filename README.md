@@ -34,12 +34,23 @@ pip install -e ".[mlx,dev]"    # Full Apple Silicon Metal runtime (requires mlx-
 ```
 
 ### Generate with `128K` `GT-KV` (`SO(4)` `4-Bit` Global KV Cache)
+
+> **Policy Tip:** Use `--policy GTKV_4Bit_SO4_Uniform` (`0.01880` nats `16K` `KL`, `94.74%` top-1) for **`<= 32K` dense coding**, and `--use-gtkv` (`GTKV_4Bit_SO4_LoopWorkbench`, `30/30` multi-needle retrieval, `11.38 GiB` Peak Metal @ `128K`) for **`32K–128K` long-horizon retrieval**.
+
 ```bash
+# 32K–128K long-horizon retrieval (LoopWorkbench + SO(4) 4-bit):
 python scripts/gt_mlx_inkling_cli.py generate \
   --model scasella91/Inkling-2-Mini-GT-MLX-2bit \
   --use-gtkv \
   --max-kv-mib 192 \
   --prompt "Explain how 3x weight-sharing looped MoE layers amplify quantization error."
+
+# <= 32K dense coding / continuation fidelity (Uniform SO(4) 4-bit):
+python scripts/gt_mlx_inkling_cli.py generate \
+  --model scasella91/Inkling-2-Mini-GT-MLX-2bit \
+  --policy GTKV_4Bit_SO4_Uniform \
+  --max-kv-mib 192 \
+  --prompt "Explain Rank-2 Schur value leverage."
 ```
 
 ### Reproduce Local Quantization (3-Stage Bounded-RAM `<= 12.5 GiB` Peak Metal)

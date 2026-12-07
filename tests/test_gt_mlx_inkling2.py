@@ -214,6 +214,16 @@ def test_gptq_experts_batch_beats_rtn_on_correlated_hessian() -> None:
     assert err_gptq < err_rtn
 
 
+
+def test_cli_default_calib_json_resolves_from_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Installed console script `gt-mlx-inkling` (src/mlx_gtkv/inkling2/cli.py) finds data/calibration_loop_torque.json even from another cwd."""
+    from mlx_gtkv.inkling2 import cli as ink_cli
+
+    monkeypatch.chdir(tmp_path)
+    resolved = ink_cli._default_calib_json()
+    assert resolved.is_file(), f"Expected calibration_loop_torque.json, got {resolved}"
+    assert resolved.resolve() == (DATA_DIR / "calibration_loop_torque.json").resolve()
+
 def test_locked_telemetry_byte_parity_zero_leakage_and_observatory_js() -> None:
     audit_path = DATA_DIR / "wave15_audit_summary.json"
     assert audit_path.is_file()

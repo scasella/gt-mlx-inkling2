@@ -25,12 +25,14 @@ for _cand in (_HERE, _HERE.parent / "src", _HERE.parents[1] if len(_HERE.parents
 
 
 def _default_calib_json() -> Path:
-    for cand in (
-        _HERE.parent / "data" / "calibration_loop_torque.json",
-        _HERE / "calibration_loop_torque.json",
-    ):
-        if cand.is_file():
-            return cand
+    search_roots = (_HERE, *_HERE.parents[:4], Path.cwd())
+    for root in search_roots:
+        for cand in (
+            root / "data" / "calibration_loop_torque.json",
+            root / "calibration_loop_torque.json",
+        ):
+            if cand.is_file():
+                return cand
     return _HERE.parent / "data" / "calibration_loop_torque.json"
 
 
