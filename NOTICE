@@ -1,0 +1,9 @@
+gt-mlx-inkling2
+Copyright 2026 Stephen Casella
+
+This product includes software and quantization/KV-cache adapters built for
+Thinking Machines Lab's Inkling-2-Mini model:
+  - Base Model: thinkingmachines/Inkling-2-Mini
+  - Upstream Commit: fcd43a4241eb71e9f56f5f4d4bb125438cc613d9
+  - Upstream License: Apache License, Version 2.0
+  - Upstream Author: Thinking Machines Lab (https://huggingface.co/thinkingmachines/Inkling-2-Mini)

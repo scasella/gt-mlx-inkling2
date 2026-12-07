@@ -1,0 +1,156 @@
+{
+  "checked_at": "2026-12-07T13:45:42Z",
+  "patch_commit": "57df5a0",
+  "dynamic_waterfill": true,
+  "corpus_tag": "wave15_locked_dense16k_ctx0",
+  "corpus_tokens_sha256": "18d8a412e943e1396f26d52a8dc5865ed679f99f25da902af1a263a99d631dd2",
+  "prefix_tokens": 16384,
+  "eval_tokens": 95,
+  "total_elapsed_s": 170.68,
+  "peak_metal_gib": 14.7449,
+  "waterfill_verification": {
+    "asymptotic_target_budgets": [
+      12561,
+      14829,
+      17417,
+      18218,
+      16433,
+      13757,
+      11977,
+      11288
+    ],
+    "static_pre_fix_16k_sizes": [
+      12561,
+      14829,
+      16384,
+      16384,
+      16384,
+      13757,
+      11977,
+      11288
+    ],
+    "static_pre_fix_16k_mib": 124.765,
+    "static_pre_fix_l23_slots": 11288,
+    "static_pre_fix_16k_kl_nats": 0.064587,
+    "dynamic_waterfill_16k_sizes": [
+      13129,
+      15500,
+      16384,
+      16384,
+      16384,
+      14381,
+      12519,
+      11799
+    ],
+    "dynamic_waterfill_16k_total_slots": 116480,
+    "dynamic_waterfill_16k_stranded_slots": 0,
+    "dynamic_waterfill_16k_mib": 127.969,
+    "dynamic_waterfill_l23_slots": 11799,
+    "l23_slot_lift": 511
+  },
+  "policies": {
+    "Uncompressed_Global_BF16_KV": {
+      "mean_kl_nats": 0.0,
+      "mean_nll_nats": 2.220972,
+      "top1_agreement": 1.0,
+      "global_kv_mib": 520.0,
+      "global_sizes": [
+        16384,
+        16384,
+        16384,
+        16384,
+        16384,
+        16384,
+        16384,
+        16384
+      ],
+      "elapsed_s": 53.78
+    },
+    "GTKV_4Bit_NoRotor": {
+      "mean_kl_nats": 0.025924,
+      "mean_nll_nats": 2.294844,
+      "top1_agreement": 0.926316,
+      "global_kv_mib": 127.969,
+      "global_sizes": [
+        14560,
+        14560,
+        14560,
+        14560,
+        14560,
+        14560,
+        14560,
+        14560
+      ],
+      "n_compactions": 8,
+      "elapsed_s": 52.87
+    },
+    "GTKV_4Bit_SO4_Uniform": {
+      "mean_kl_nats": 0.018797,
+      "mean_nll_nats": 2.2882,
+      "top1_agreement": 0.947368,
+      "global_kv_mib": 127.969,
+      "global_sizes": [
+        14560,
+        14560,
+        14560,
+        14560,
+        14560,
+        14560,
+        14560,
+        14560
+      ],
+      "n_compactions": 8,
+      "elapsed_s": 30.03
+    },
+    "GTKV_4Bit_SO4_LoopWorkbench": {
+      "mean_kl_nats": 0.04602,
+      "mean_nll_nats": 2.377532,
+      "top1_agreement": 0.894737,
+      "global_kv_mib": 127.969,
+      "global_sizes": [
+        13129,
+        15500,
+        16384,
+        16384,
+        16384,
+        14381,
+        12519,
+        11799
+      ],
+      "n_compactions": 8,
+      "elapsed_s": 29.51
+    }
+  },
+  "paired_comparisons": {
+    "so4_uniform_vs_norotor": {
+      "n_tokens": 95,
+      "mean_a": 0.018797,
+      "mean_b": 0.025924,
+      "delta_a_minus_b": -0.007127,
+      "ci95_lo": -0.013199,
+      "ci95_hi": -0.00205,
+      "wilcoxon_stat": 1503.0,
+      "wilcoxon_p": 0.0059432
+    },
+    "so4_loop_workbench_waterfill_vs_norotor": {
+      "n_tokens": 95,
+      "mean_a": 0.04602,
+      "mean_b": 0.025924,
+      "delta_a_minus_b": 0.020096,
+      "ci95_lo": 0.001202,
+      "ci95_hi": 0.046264,
+      "wilcoxon_stat": 1984.5,
+      "wilcoxon_p": 0.2727
+    },
+    "so4_loop_workbench_waterfill_vs_so4_uniform": {
+      "n_tokens": 95,
+      "mean_a": 0.04602,
+      "mean_b": 0.018797,
+      "delta_a_minus_b": 0.027223,
+      "ci95_lo": 0.00469,
+      "ci95_hi": 0.056165,
+      "wilcoxon_stat": 1530.0,
+      "wilcoxon_p": 0.005371
+    }
+  }
+}

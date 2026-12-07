@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gt-mlx-inkling2"
+version = "1.1.0"
+description = "GT-MLX Loop-Torque {2,3,4,6}-Bit MoE Quantizer & GT-KV 8-Global-Pass SO(4) 128K Cache for Thinking Machines Lab's Inkling-2-Mini on Apple Silicon"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [
+  {name = "Stephen Casella"}
+]
+keywords = ["mlx", "apple-silicon", "moe", "looped-transformer", "quantization", "kv-cache", "inkling-2"]
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+mlx = [
+  "mlx>=0.22",
+  "mlx-lm>=0.21",
+  "mlx-vlm>=0.8.3",
+  "huggingface-hub>=0.25",
+  "transformers>=4.46",
+  "datasets>=2.20",
+]
+dev = [
+  "pytest>=8.0",
+  "pillow>=10.0",
+]
+
+[project.scripts]
+gt-mlx-inkling = "mlx_gtkv.inkling2.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="860" viewBox="0 0 1420 860">
+<style>
+text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif; }
+</style>
+<rect x="2.0" y="2.0" width="1416.0" height="856.0" rx="14.0" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2.00"/>
+<text x="36.0" y="40.0" font-size="20.0" font-weight="700" fill="#0f172a" text-anchor="start">Head-to-Head Paired Benchmarks (N = 400), Upstream Teacher KL &amp; M4 Pro Decode Throughput</text>
+<text x="36.0" y="63.0" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Exact Byte-Parity Showdown on Apple M4 Pro (24 GB) | Two-Sided Exact McNemar &amp; Paired Wilcoxon Signed-Rank Tests | 0 Calibration/Eval Overlap</text>
+<rect x="36.0" y="86.0" width="876.0" height="690.0" rx="12.0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.30"/>
+<text x="56.0" y="114.0" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="start">Panel A: Paired Task Accuracy Breakdown (Temperature = 0.0)</text>
+<text x="56.0" y="133.0" font-size="11.0" font-weight="400" fill="#0f766e" text-anchor="start">16 GB Tier: GSM8K +52.50 pp (63 vs 0 discordant, p = 2.17e-19), Pooled-400 +16.50 pp (p = 2.40e-13)</text>
+<text x="56.0" y="150.0" font-size="10.8" font-weight="400" fill="#b45309" text-anchor="start">Candid Disclosure: Tool-JSON 36/40 (2-bit) &amp; 37/40 (3-bit) vs 40/40 VI (McNemar p = 0.125 / 0.25, non-significant)</text>
+<line x1="94.0" y1="664.0" x2="886.0" y2="664.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="84.0" y="668.0" font-size="10.5" font-weight="400" fill="#334155" text-anchor="end">0%</text>
+<line x1="94.0" y1="568.0" x2="886.0" y2="568.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="84.0" y="572.0" font-size="10.5" font-weight="400" fill="#334155" text-anchor="end">20%</text>
+<line x1="94.0" y1="472.0" x2="886.0" y2="472.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="84.0" y="476.0" font-size="10.5" font-weight="400" fill="#334155" text-anchor="end">40%</text>
+<line x1="94.0" y1="376.0" x2="886.0" y2="376.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="84.0" y="380.0" font-size="10.5" font-weight="400" fill="#334155" text-anchor="end">60%</text>
+<line x1="94.0" y1="280.0" x2="886.0" y2="280.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="84.0" y="284.0" font-size="10.5" font-weight="400" fill="#334155" text-anchor="end">80%</text>
+<line x1="94.0" y1="184.0" x2="886.0" y2="184.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="84.0" y="188.0" font-size="10.5" font-weight="400" fill="#334155" text-anchor="end">100%</text>
+<line x1="94.0" y1="664.0" x2="886.0" y2="664.0" stroke="#94a3b8" stroke-width="1.20"/>
+<rect x="109.2" y="476.0" width="30.0" height="188.0" rx="3.0" fill="#94a3b8"/>
+<text x="124.2" y="470.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">39.2</text>
+<rect x="142.2" y="224.0" width="30.0" height="440.0" rx="3.0" fill="#0d9488"/>
+<text x="157.2" y="206.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">91.7</text>
+<rect x="177.2" y="348.0" width="30.0" height="316.0" rx="3.0" fill="#fdba74"/>
+<text x="192.2" y="342.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">65.8</text>
+<rect x="210.2" y="248.0" width="30.0" height="416.0" rx="3.0" fill="#2563eb"/>
+<text x="225.2" y="230.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">86.7</text>
+<text x="173.2" y="684.0" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">GSM8K</text>
+<text x="173.2" y="699.0" font-size="10.0" font-weight="400" fill="#64748b" text-anchor="middle">(N=120)</text>
+<text x="173.2" y="718.0" font-size="8.8" font-weight="700" fill="#0f766e" text-anchor="middle">2b: +52.5pp (p=2.17e-19)</text>
+<text x="173.2" y="732.0" font-size="8.8" font-weight="700" fill="#1d4ed8" text-anchor="middle">3b: +20.8pp (p=1.62e-06)</text>
+<rect x="267.6" y="358.0" width="30.0" height="306.0" rx="3.0" fill="#94a3b8"/>
+<text x="282.6" y="352.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">63.7</text>
+<rect x="300.6" y="364.0" width="30.0" height="300.0" rx="3.0" fill="#0d9488"/>
+<text x="315.6" y="346.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">62.5</text>
+<rect x="335.6" y="346.0" width="30.0" height="318.0" rx="3.0" fill="#fdba74"/>
+<text x="350.6" y="340.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">66.2</text>
+<rect x="368.6" y="334.0" width="30.0" height="330.0" rx="3.0" fill="#2563eb"/>
+<text x="383.6" y="316.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">68.8</text>
+<text x="331.6" y="684.0" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">MBPP-Ver.</text>
+<text x="331.6" y="699.0" font-size="10.0" font-weight="400" fill="#64748b" text-anchor="middle">(N=80)</text>
+<text x="331.6" y="718.0" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">2b: -1.25pp (p=1.00 n.s.)</text>
+<text x="331.6" y="732.0" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">3b: +2.50pp (p=0.73 n.s.)</text>
+<rect x="426.0" y="310.0" width="30.0" height="354.0" rx="3.0" fill="#94a3b8"/>
+<text x="441.0" y="304.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">73.8</text>
+<rect x="459.0" y="286.0" width="30.0" height="378.0" rx="3.0" fill="#0d9488"/>
+<text x="474.0" y="268.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">78.8</text>
+<rect x="494.0" y="286.0" width="30.0" height="378.0" rx="3.0" fill="#fdba74"/>
+<text x="509.0" y="280.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">78.8</text>
+<rect x="527.0" y="289.0" width="30.0" height="375.0" rx="3.0" fill="#2563eb"/>
+<text x="542.0" y="271.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">78.1</text>
+<text x="490.0" y="684.0" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">ARC+STEM</text>
+<text x="490.0" y="699.0" font-size="10.0" font-weight="400" fill="#64748b" text-anchor="middle">(N=160)</text>
+<text x="490.0" y="718.0" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">2b: +5.00pp (p=0.057)</text>
+<text x="490.0" y="732.0" font-size="8.8" font-weight="400" fill="#475569" text-anchor="middle">3b: -0.62pp (p=1.00 n.s.)</text>
+<rect x="584.4" y="184.0" width="30.0" height="480.0" rx="3.0" fill="#94a3b8"/>
+<text x="599.4" y="178.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">100.0</text>
+<rect x="617.4" y="232.0" width="30.0" height="432.0" rx="3.0" fill="#0d9488"/>
+<text x="632.4" y="214.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">90.0</text>
+<rect x="652.4" y="184.0" width="30.0" height="480.0" rx="3.0" fill="#fdba74"/>
+<text x="667.4" y="178.0" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">100.0</text>
+<rect x="685.4" y="220.0" width="30.0" height="444.0" rx="3.0" fill="#2563eb"/>
+<text x="700.4" y="202.0" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">92.5</text>
+<text x="648.4" y="684.0" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Tool-JSON</text>
+<text x="648.4" y="699.0" font-size="10.0" font-weight="400" fill="#64748b" text-anchor="middle">(N=40)</text>
+<text x="648.4" y="718.0" font-size="8.8" font-weight="400" fill="#b45309" text-anchor="middle">2b: 36 vs 40 (p=0.125 n.s.)</text>
+<text x="648.4" y="732.0" font-size="8.8" font-weight="400" fill="#b45309" text-anchor="middle">3b: 37 vs 40 (p=0.25 n.s.)</text>
+<rect x="742.8" y="356.8" width="30.0" height="307.2" rx="3.0" fill="#94a3b8"/>
+<text x="757.8" y="350.8" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">64.0</text>
+<rect x="775.8" y="277.6" width="30.0" height="386.4" rx="3.0" fill="#0d9488"/>
+<text x="790.8" y="259.6" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">80.5</text>
+<rect x="810.8" y="306.4" width="30.0" height="357.6" rx="3.0" fill="#fdba74"/>
+<text x="825.8" y="300.4" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">74.5</text>
+<rect x="843.8" y="278.8" width="30.0" height="385.2" rx="3.0" fill="#2563eb"/>
+<text x="858.8" y="260.8" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">80.2</text>
+<text x="806.8" y="684.0" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Pooled-400</text>
+<text x="806.8" y="699.0" font-size="10.0" font-weight="400" fill="#64748b" text-anchor="middle">(N=400)</text>
+<text x="806.8" y="718.0" font-size="8.8" font-weight="700" fill="#0f766e" text-anchor="middle">2b: +16.5pp (p=2.40e-13)</text>
+<text x="806.8" y="732.0" font-size="8.8" font-weight="700" fill="#1d4ed8" text-anchor="middle">3b: +5.75pp (p=8.24e-04)</text>
+<rect x="932.0" y="86.0" width="452.0" height="344.0" rx="12.0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.30"/>
+<text x="952.0" y="114.0" font-size="14.0" font-weight="700" fill="#0f172a" text-anchor="start">Panel B: Upstream Teacher KL (Lower = Better)</text>
+<text x="952.0" y="132.0" font-size="10.8" font-weight="400" fill="#64748b" text-anchor="start">Held-out 32 x 512 tokens vs NVFP4/MXFP8 Teacher</text>
+<line x1="990.0" y1="362.0" x2="1354.0" y2="362.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="366.0" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">0.00</text>
+<line x1="990.0" y1="314.5" x2="1354.0" y2="314.5" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="318.5" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">0.03</text>
+<line x1="990.0" y1="267.0" x2="1354.0" y2="267.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="271.0" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">0.06</text>
+<line x1="990.0" y1="219.4" x2="1354.0" y2="219.4" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="223.4" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">0.09</text>
+<line x1="990.0" y1="171.9" x2="1354.0" y2="171.9" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="175.9" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">0.12</text>
+<line x1="990.0" y1="362.0" x2="1354.0" y2="362.0" stroke="#94a3b8" stroke-width="1.20"/>
+<rect x="1008.0" y="188.9" width="50.0" height="173.1" rx="4.0" fill="#94a3b8"/>
+<text x="1033.0" y="181.9" font-size="10.0" font-weight="700" fill="#0f172a" text-anchor="middle">0.1093</text>
+<text x="1033.0" y="380.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">VI 2-bit</text>
+<rect x="1099.0" y="243.1" width="50.0" height="118.9" rx="4.0" fill="#0d9488"/>
+<text x="1124.0" y="236.1" font-size="10.0" font-weight="700" fill="#0f172a" text-anchor="middle">0.0751</text>
+<text x="1124.0" y="380.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">GT 2-bit</text>
+<rect x="1190.0" y="325.6" width="50.0" height="36.4" rx="4.0" fill="#fdba74"/>
+<text x="1215.0" y="318.6" font-size="10.0" font-weight="700" fill="#0f172a" text-anchor="middle">0.0230</text>
+<text x="1215.0" y="380.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">VI 3-bit</text>
+<rect x="1281.0" y="328.2" width="50.0" height="33.8" rx="4.0" fill="#2563eb"/>
+<text x="1306.0" y="321.2" font-size="10.0" font-weight="700" fill="#0f172a" text-anchor="middle">0.0213</text>
+<text x="1306.0" y="380.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">GT 3-bit</text>
+<text x="952.0" y="400.0" font-size="10.2" font-weight="700" fill="#0f766e" text-anchor="start">2-bit: -31.3% KL (32/32 seqs won, Wilcoxon p = 4.66e-10)</text>
+<text x="952.0" y="417.0" font-size="10.2" font-weight="700" fill="#1d4ed8" text-anchor="start">3-bit: -7.1% KL (-0.00163 nats, Wilcoxon p = 4.54e-02)</text>
+<rect x="932.0" y="448.0" width="452.0" height="328.0" rx="12.0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.30"/>
+<text x="952.0" y="476.0" font-size="14.0" font-weight="700" fill="#0f172a" text-anchor="start">Panel C: M4 Pro Decode Speed (Higher = Faster)</text>
+<text x="952.0" y="494.0" font-size="10.5" font-weight="400" fill="#64748b" text-anchor="start">256-token greedy decode @ 2,048-token prefix (1 fused gather_qmm)</text>
+<line x1="990.0" y1="710.0" x2="1354.0" y2="710.0" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="714.0" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">0</text>
+<line x1="990.0" y1="657.4" x2="1354.0" y2="657.4" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="661.4" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">10</text>
+<line x1="990.0" y1="604.9" x2="1354.0" y2="604.9" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="608.9" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">20</text>
+<line x1="990.0" y1="552.3" x2="1354.0" y2="552.3" stroke="#e2e8f0" stroke-width="1.00"/>
+<text x="982.0" y="556.3" font-size="9.8" font-weight="400" fill="#334155" text-anchor="end">30</text>
+<line x1="990.0" y1="710.0" x2="1354.0" y2="710.0" stroke="#94a3b8" stroke-width="1.20"/>
+<rect x="1008.0" y="560.3" width="50.0" height="149.7" rx="4.0" fill="#94a3b8"/>
+<text x="1033.0" y="553.3" font-size="10.2" font-weight="700" fill="#0f172a" text-anchor="middle">28.5</text>
+<text x="1033.0" y="728.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">VI 2-bit</text>
+<rect x="1099.0" y="554.3" width="50.0" height="155.7" rx="4.0" fill="#0d9488"/>
+<text x="1124.0" y="547.3" font-size="10.2" font-weight="700" fill="#0f172a" text-anchor="middle">29.6</text>
+<text x="1124.0" y="728.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">GT 2-bit</text>
+<rect x="1190.0" y="558.8" width="50.0" height="151.2" rx="4.0" fill="#fdba74"/>
+<text x="1215.0" y="551.8" font-size="10.2" font-weight="700" fill="#0f172a" text-anchor="middle">28.8</text>
+<text x="1215.0" y="728.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">VI 3-bit</text>
+<rect x="1281.0" y="552.9" width="50.0" height="157.1" rx="4.0" fill="#2563eb"/>
+<text x="1306.0" y="545.9" font-size="10.2" font-weight="700" fill="#0f172a" text-anchor="middle">29.9</text>
+<text x="1306.0" y="728.0" font-size="10.5" font-weight="700" fill="#1e293b" text-anchor="middle">GT 3-bit</text>
+<text x="952.0" y="748.0" font-size="10.0" font-weight="700" fill="#0f172a" text-anchor="start">Decode: 29.6 vs 28.5 tok/s (+4.0% @ 2b) | 29.9 vs 28.8 tok/s (+3.9% @ 3b)</text>
+<text x="952.0" y="764.0" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">2K Prefill: 367.1 tok/s (GT 2b) &amp; 370.3 tok/s (GT 3b) — native mlx_vlm.load</text>
+<rect x="36.0" y="792.0" width="1348.0" height="46.0" rx="10.0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.10"/>
+<rect x="58.0" y="808.0" width="16.0" height="14.0" rx="3.0" fill="#94a3b8"/>
+<text x="82.0" y="819.0" font-size="10.8" font-weight="700" fill="#1e293b" text-anchor="start">VI Uniform 2-bit (9.063 GiB)</text>
+<rect x="396.0" y="808.0" width="16.0" height="14.0" rx="3.0" fill="#0d9488"/>
+<text x="420.0" y="819.0" font-size="10.8" font-weight="700" fill="#1e293b" text-anchor="start">GT-MLX 2-bit Drop-In (9.061 GiB, -2.06 MB)</text>
+<rect x="734.0" y="808.0" width="16.0" height="14.0" rx="3.0" fill="#fdba74"/>
+<text x="758.0" y="819.0" font-size="10.8" font-weight="700" fill="#1e293b" text-anchor="start">VI Uniform 3-bit (11.911 GiB)</text>
+<rect x="1072.0" y="808.0" width="16.0" height="14.0" rx="3.0" fill="#2563eb"/>
+<text x="1096.0" y="819.0" font-size="10.8" font-weight="700" fill="#1e293b" text-anchor="start">GT-MLX 3-bit Drop-In (11.909 GiB, -1.99 MB)</text>
+</svg>
