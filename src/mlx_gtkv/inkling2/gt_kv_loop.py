@@ -1,4 +1,6 @@
 # Copyright 2026 Stephen Casella (GT-KV 8-global-pass SO(4) engine & compaction).
+# Built for Thinking Machines Lab's Inkling-2-Mini (thinkingmachines/Inkling-2-Mini,
+# commit fcd43a4241eb71e9f56f5f4d4bb125438cc613d9, Apache License 2.0).
 # The Attention forward-pass adapter below incorporates and adapts the Inkling2
 # Attention structure from mlx-vlm / HuggingFace Transformers:
 #   Copyright 2026 the HuggingFace Team. All rights reserved.
@@ -826,6 +828,24 @@ def unpatch_inkling2_gtkv_attention(model: Any) -> Any:
     return model
 
 
+def _effective_sink_tail(
+    k_sink: int,
+    keep_tail: int,
+    target_budgets: Sequence[int] | None,
+    *,
+    cur_min_len: int | None = None,
+) -> tuple[int, int, int]:
+    """Compute consistent ``(k_sink_eff, tail_eff, min_slots)`` shared across observation capture, compaction, and decode."""
+    min_tgt = min(int(b) for b in target_budgets) if target_budgets else max(int(k_sink) + int(keep_tail) + 2, 8)
+    k_sink_eff = min(int(k_sink), max(1, min_tgt - 2))
+    tail_cap = max(1, min_tgt - k_sink_eff - 1)
+    if cur_min_len is not None and cur_min_len > 0:
+        tail_cap = min(tail_cap, max(1, int(cur_min_len) - k_sink_eff - 1))
+    tail_eff = min(int(keep_tail), tail_cap)
+    min_slots = min(min_tgt, k_sink_eff + tail_eff + 1)
+    return k_sink_eff, tail_eff, min_slots
+
+
 def compact_inkling2_global_caches(
     cache: Sequence[Any],
     global_visits: Sequence[GlobalVisitSpec],
@@ -847,15 +867,15 @@ def compact_inkling2_global_caches(
         return {"compacted": True, "mode": "sliding_truncate", "sizes": [kv.size() for kv in g_kvs]}
 
     cur_sizes = [kv.size() for kv in g_kvs]
-    min_tgt = min(int(b) for b in target_budgets) if target_budgets else 1
-    k_sink_eff = min(int(config.k_sink), max(1, min_tgt - 2))
-    max_cur_tail = max(1, min(cur_sizes) - k_sink_eff - 1) if cur_sizes else 1
-    tail_eff = min(int(keep_tail), max(1, min_tgt - k_sink_eff - 1), max_cur_tail)
+    cur_min = min(cur_sizes) if cur_sizes else None
+    k_sink_eff, tail_eff, min_slots = _effective_sink_tail(
+        int(config.k_sink), int(keep_tail), target_budgets, cur_min_len=cur_min
+    )
     eff_budgets = (
         waterfill_active_global_budgets(
             cur_sizes,
             target_budgets,
-            min_slots=min(min_tgt, k_sink_eff + tail_eff + 1),
+            min_slots=min_slots,
         )
         if dynamic_waterfill
         else [int(b) for b in target_budgets]
@@ -970,11 +990,15 @@ def prefill_inkling2_chunked(
                 and is_last
                 and target_budgets is not None
             ):
+                post_chunk_min = min(int(kv.size()) + int(chunk.shape[1]) for kv in g_kvs)
+                k_sink_obs, tail_obs, _ = _effective_sink_tail(
+                    int(cfg.k_sink), int(keep_tail), target_budgets, cur_min_len=post_chunk_min
+                )
                 for kv in g_kvs:
                     kv._obs_capture_req = {
                         "w_obs": int(cfg.w_obs),
-                        "k_sink": int(cfg.k_sink),
-                        "keep_tail": int(keep_tail),
+                        "k_sink": int(k_sink_obs),
+                        "keep_tail": int(tail_obs),
                         "pool_kernel": int(cfg.pool_kernel),
                         "n_ref_mid": int(cfg.n_ref_mid),
                     }
@@ -1089,11 +1113,21 @@ def generate_inkling2_greedy(
 
     g_kvs = [cache[gv.visit_idx][0] for gv in global_visits]
     enforce_decode_cap = policy != "Uncompressed_Global_BF16_KV" and target_budgets is not None
-    min_tgt = min(int(b) for b in target_budgets) if target_budgets else 1
-    k_sink_eff = min(int(cfg.k_sink), max(1, min_tgt - 2))
-    tail_eff = min(int(keep_tail), max(1, min_tgt - k_sink_eff - 1))
-    min_slots = min(min_tgt, k_sink_eff + tail_eff + 1)
+    _, tail_eff, min_slots = _effective_sink_tail(int(cfg.k_sink), int(keep_tail), target_budgets)
+    total_slot_cap = sum(int(b) for b in target_budgets) if target_budgets is not None else 0
     decode_compactions = 0
+
+    def _sync_alloc_caps_and_trim(eff_cap: Sequence[int]) -> None:
+        for kv, b_lim in zip(g_kvs, eff_cap):
+            kv._alloc_cap = int(b_lim)
+        alloc_total = sum(
+            int(kv.keys[0].shape[2]) if (getattr(kv, "keys", None) is not None and not isinstance(kv.keys, mx.array)) else int(kv.size())
+            for kv in g_kvs
+        )
+        if total_slot_cap > 0 and alloc_total > total_slot_cap:
+            for kv in g_kvs:
+                if hasattr(kv, "trim_to_active"):
+                    kv.trim_to_active()
 
     def _enforce_decode_budget(*, reserve_for_next_append: bool) -> None:
         nonlocal decode_compactions
@@ -1124,18 +1158,24 @@ def generate_inkling2_greedy(
             )
             if res.get("compacted"):
                 decode_compactions += 1
+        _sync_alloc_caps_and_trim(eff_cap)
 
     t0 = time.perf_counter()
-    for _ in range(max(0, int(max_tokens) - 1)):
-        _enforce_decode_budget(reserve_for_next_append=True)
-        step_in = mx.array([[tok]], dtype=mx.int32)
-        out = lm(step_in, cache=cache)
-        tok = int(mx.argmax(out.logits[:, -1, :], axis=-1).item())
-        _enforce_decode_budget(reserve_for_next_append=False)
+    try:
+        for _ in range(max(0, int(max_tokens) - 1)):
+            _enforce_decode_budget(reserve_for_next_append=True)
+            step_in = mx.array([[tok]], dtype=mx.int32)
+            out = lm(step_in, cache=cache)
+            tok = int(mx.argmax(out.logits[:, -1, :], axis=-1).item())
+            _enforce_decode_budget(reserve_for_next_append=False)
 
-        if eos_token_id is not None and tok == int(eos_token_id):
-            break
-        generated.append(tok)
+            if eos_token_id is not None and tok == int(eos_token_id):
+                break
+            generated.append(tok)
+    finally:
+        for kv in g_kvs:
+            if hasattr(kv, "_alloc_cap"):
+                kv._alloc_cap = None
     elapsed = max(time.perf_counter() - t0, 1e-6)
     n_dec = max(0, len(generated) - 1)
     post_global_bytes = global_kv_nbytes(cache, global_visits)

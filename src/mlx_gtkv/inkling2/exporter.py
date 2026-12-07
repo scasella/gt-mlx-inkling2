@@ -1305,19 +1305,64 @@ class _ShardedSafetensorsWriter:
         return int(total_disk), final_wm, shard_hashes
 
 
-def _norm_fs_path(p: Path) -> Path:
-    """Resolve symlinks and normalize case on case-insensitive filesystems (macOS APFS/HFS+)."""
-    return Path(os.path.normcase(os.path.realpath(str(p.expanduser()))))
+def _real_path(p: Path) -> Path:
+    return Path(os.path.realpath(str(p.expanduser())))
 
 
-def _paths_overlap(a: Path, b: Path) -> bool:
-    """Return True if ``a`` and ``b`` refer to the same directory or one contains the other."""
-    na, nb = _norm_fs_path(a), _norm_fs_path(b)
-    if na == nb or na in nb.parents or nb in na.parents:
+def _fs_key_parts(p: Path) -> tuple[str, ...]:
+    """Normalized path parts (case-folded on macOS/Windows where paths are case-insensitive)."""
+    rp = _real_path(p)
+    if sys.platform in ("darwin", "win32"):
+        return tuple(part.casefold() for part in rp.parts)
+    return tuple(rp.parts)
+
+
+def _existing_ancestor_ids(p: Path) -> set[tuple[int, int]]:
+    """Return ``(st_dev, st_ino)`` identities for ``p`` and every existing ancestor of ``p``."""
+    rp = _real_path(p)
+    ids: set[tuple[int, int]] = set()
+    for cand in (rp, *rp.parents):
+        try:
+            st = os.stat(cand)
+            ids.add((int(st.st_dev), int(st.st_ino)))
+        except OSError:
+            continue
+    return ids
+
+
+def _same_fs_target(a: Path, b: Path) -> bool:
+    """Return True if ``a`` and ``b`` point to the same filesystem location (including case variants)."""
+    if _fs_key_parts(a) == _fs_key_parts(b):
         return True
     try:
         if a.exists() and b.exists() and os.path.samefile(a, b):
             return True
+    except OSError:
+        pass
+    return False
+
+
+def _paths_overlap(a: Path, b: Path) -> bool:
+    """Return True if ``a`` and ``b`` refer to the same path or either is an ancestor/descendant of the other."""
+    pa, pb = _fs_key_parts(a), _fs_key_parts(b)
+    if pa == pb:
+        return True
+    n_min = min(len(pa), len(pb))
+    if pa[:n_min] == pb[:n_min]:
+        return True
+    # Also verify via OS inode identity across existing ancestors (handles symlinks & APFS case-variants)
+    try:
+        if a.exists():
+            st_a = os.stat(a)
+            if (int(st_a.st_dev), int(st_a.st_ino)) in _existing_ancestor_ids(b):
+                return True
+    except OSError:
+        pass
+    try:
+        if b.exists():
+            st_b = os.stat(b)
+            if (int(st_b.st_dev), int(st_b.st_ino)) in _existing_ancestor_ids(a):
+                return True
     except OSError:
         pass
     return False
@@ -1331,9 +1376,9 @@ def _validate_safe_export_dir(
     overwrite: bool,
 ) -> None:
     """Refuse destructive overwrites unless explicitly opted in, and never touch dangerous or input paths."""
-    exp_res = export_dir.expanduser().resolve()
-    home_res = Path.home().resolve()
-    if _norm_fs_path(exp_res) in {_norm_fs_path(Path("/")), _norm_fs_path(home_res)}:
+    exp_res = _real_path(export_dir)
+    home_res = _real_path(Path.home())
+    if _same_fs_target(exp_res, Path("/")) or _same_fs_target(exp_res, home_res):
         raise ValueError(f"Refusing unsafe --export-dir {exp_res} (must not be / or home directory).")
     if _paths_overlap(exp_res, upstream_dir):
         raise ValueError(

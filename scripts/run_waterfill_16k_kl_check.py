@@ -340,11 +340,24 @@ def run_waterfill_16k_kl_audit(
         assert abs(wb_mib - 127.969) < 0.01, f"Expected 127.969 MiB full utilization, got {wb_mib}"
         assert un_sizes == [14560] * 8 and abs(un_mib - 127.969) < 0.01
 
+        import subprocess as _sp
+
+        try:
+            _repo_rev = _sp.check_output(
+                ["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "--short", "HEAD"],
+                text=True,
+                stderr=_sp.DEVNULL,
+            ).strip()
+        except Exception:
+            _repo_rev = "unknown"
+
         payload = {
             "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "patch_commit": "57df5a0",
+            "repo_commit": _repo_rev,
+            "waterfill_algorithm_commit": "57df5a0",
             "dynamic_waterfill": True,
             "corpus_tag": corpus_tag,
+            "corpus_matches_wave15_locked": bool(corpus_tag == "wave15_locked_dense16k_ctx0"),
             "corpus_tokens_sha256": corpus_sha,
             "prefix_tokens": 16384,
             "eval_tokens": int(len(ref_nll)),

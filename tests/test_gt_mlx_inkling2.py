@@ -217,27 +217,42 @@ def test_gptq_experts_batch_beats_rtn_on_correlated_hessian() -> None:
 
 def test_cli_default_calib_json_resolves_from_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Installed console script `gt-mlx-inkling` resolves bundled package calibration JSON via importlib.resources."""
+    from importlib import resources as _ilr
     from mlx_gtkv.inkling2 import cli as ink_cli
 
     monkeypatch.chdir(tmp_path)
-    resolved = ink_cli._default_calib_json()
-    assert resolved.is_file(), f"Expected calibration_loop_torque.json, got {resolved}"
-    # Must resolve directly to the bundled package resource (not top-level checkout fallback)
-    assert resolved.parent.name == "data" and resolved.parents[1].name == "inkling2", f"Unexpected path: {resolved}"
+    expected_pkg = Path(str(_ilr.files("mlx_gtkv.inkling2").joinpath("data/calibration_loop_torque.json"))).resolve()
+    assert expected_pkg.is_file()
+    resolved = ink_cli._default_calib_json().resolve()
+    assert resolved == expected_pkg, f"Expected bundled package resource {expected_pkg}, got {resolved}"
     assert resolved.read_bytes() == (DATA_DIR / "calibration_loop_torque.json").read_bytes()
     assert (DATA_DIR / "dataset_provenance.json").is_file()
+
+    # Verify the importlib.resources path is actually used (not bypassed by checkout fallback)
+    called: list[str] = []
+    real_files = _ilr.files
+
+    def _spy_files(pkg: str):
+        called.append(pkg)
+        return real_files(pkg)
+
+    monkeypatch.setattr(_ilr, "files", _spy_files)
+    assert ink_cli._default_calib_json().resolve() == expected_pkg
+    assert "mlx_gtkv.inkling2" in called
 
 
 def test_exporter_safety_guards_and_provenance(tmp_path: Path) -> None:
     """Exporter protects existing dirs, calib_dir, case-variant paths, and never fabricates verified SHAs."""
     from mlx_gtkv.inkling2.exporter import _detect_upstream_provenance, _validate_safe_export_dir
 
-    up_dir = tmp_path / "upstream"
-    up_dir.mkdir()
+    parent_up = tmp_path / "inputs"
+    up_dir = parent_up / "upstream"
+    up_dir.mkdir(parents=True)
     (up_dir / "config.json").write_text('{"model_type": "inkling2_loop"}\n', encoding="utf-8")
 
     calib_dir = tmp_path / "calib_stats"
     calib_dir.mkdir()
+    calib_child = calib_dir / "nested_out"
 
     out_dir = tmp_path / "existing_export"
     out_dir.mkdir()
@@ -247,18 +262,22 @@ def test_exporter_safety_guards_and_provenance(tmp_path: Path) -> None:
         _validate_safe_export_dir(out_dir, up_dir, calib_dir=calib_dir, overwrite=False)
     assert (out_dir / "keep_me.txt").read_text(encoding="utf-8") == "user data"
 
-    # Explicit overwrite allowed on disjoint dir, but overlapping upstream_dir or calib_dir is always rejected
+    # Explicit overwrite allowed on disjoint dir, but overlapping upstream_dir, calib_dir, ancestors, or descendants are rejected
     _validate_safe_export_dir(out_dir, up_dir, calib_dir=calib_dir, overwrite=True)
-    with pytest.raises(ValueError):
-        _validate_safe_export_dir(up_dir, up_dir, calib_dir=calib_dir, overwrite=True)
-    with pytest.raises(ValueError):
-        _validate_safe_export_dir(calib_dir, up_dir, calib_dir=calib_dir, overwrite=True)
-    with pytest.raises(ValueError):
-        _validate_safe_export_dir(tmp_path, up_dir, calib_dir=calib_dir, overwrite=True)
-    # Case-variant spelling of upstream_dir on macOS case-insensitive FS must also be rejected
-    if (tmp_path / "UPSTREAM").exists():
+    for bad in (Path("/"), Path.home(), up_dir, parent_up, calib_dir, calib_child, tmp_path):
         with pytest.raises(ValueError):
-            _validate_safe_export_dir(tmp_path / "UPSTREAM", up_dir, calib_dir=calib_dir, overwrite=True)
+            _validate_safe_export_dir(bad, up_dir, calib_dir=calib_dir, overwrite=True)
+    # Case-variant spellings of home, ancestor of upstream, and descendant of calib_dir on macOS APFS
+    if sys.platform == "darwin":
+        home_parts = list(Path.home().resolve().parts)
+        if len(home_parts) >= 2:
+            home_variant = Path(home_parts[0], *(p.swapcase() for p in home_parts[1:]))
+            with pytest.raises(ValueError):
+                _validate_safe_export_dir(home_variant, up_dir, calib_dir=calib_dir, overwrite=True)
+        with pytest.raises(ValueError):
+            _validate_safe_export_dir(tmp_path / "INPUTS", up_dir, calib_dir=calib_dir, overwrite=True)
+        with pytest.raises(ValueError):
+            _validate_safe_export_dir(tmp_path / "CALIB_STATS" / "sub_out", up_dir, calib_dir=calib_dir, overwrite=True)
 
     # Local directory must never be marked verified even if a revision argument is supplied
     prov_local = _detect_upstream_provenance(up_dir, upstream_revision="main")
@@ -490,17 +509,43 @@ def test_toy_inkling2_loop_gt_mlx_and_gt_kv_metal() -> None:
         alloc_bnd = sum(int(c_bnd[gv.visit_idx][0].keys[0].shape[2]) for gv in gvs_bnd)
         assert alloc_bnd <= sum(meta_bnd["global_budgets"])
 
-        # Exact default 128 MiB (14,560 slots/pass, bf16 scales/biases) boundary check: 14,559 + 1 must NOT overshoot 128 MiB
-        kv_128 = MLXQuantizedRollingKVCache(max_size=14560, bits=4, group_size=64, use_so4_rotor=True)
+        # Focused 96-token query with small 64-slot budget and default keep_tail=64 (obs capture & compaction must agree)
+        for pol_small in ("GTKV_4Bit_SO4_Uniform", "GTKV_4Bit_SO4_LoopWorkbench"):
+            c_sm, gvs_sm, meta_sm = gkl.make_inkling2_gtkv_cache(lm, policy=pol_small, max_global_slots=64)  # type: ignore[arg-type]
+            gen_sm, stats_sm = gkl.generate_inkling2_greedy(
+                lm,
+                mx.array(rng.integers(0, 256, size=(1, 96), dtype=np.int32)),
+                c_sm,
+                gvs_sm,
+                policy=pol_small,  # type: ignore[arg-type]
+                target_budgets=meta_sm["global_budgets"],
+                max_tokens=6,
+                eos_token_id=None,
+                chunk_size=96,
+                keep_tail=64,
+            )
+            assert len(gen_sm) == 6
+            assert sum(stats_sm["global_sizes"]) <= sum(meta_sm["global_budgets"])
+            alloc_sm = sum(int(c_sm[gv.visit_idx][0].keys[0].shape[2]) for gv in gvs_sm)
+            assert alloc_sm <= sum(meta_sm["global_budgets"])
+
+        # Asymmetric 8-pass LoopWorkbench 128 MiB (14,560 avg slots/pass, bf16) 14,559 -> 14,560 physical buffer cap check
+        wb_budgets = [11288, 14800, 15792, 16096, 16096, 15792, 15328, 11288]  # sum == 8 * 14560 == 116480
+        wb_kvs = [
+            MLXQuantizedRollingKVCache(max_size=b_i, bits=4, group_size=64, use_so4_rotor=True) for b_i in wb_budgets
+        ]
         k_pre = mx.zeros((1, 8, 14559, 128), dtype=mx.bfloat16)
         v_pre = mx.zeros((1, 8, 14559, 128), dtype=mx.bfloat16)
-        kv_128.update_and_fetch(k_pre, v_pre)
         k_one = mx.zeros((1, 8, 1, 128), dtype=mx.bfloat16)
         v_one = mx.zeros((1, 8, 1, 128), dtype=mx.bfloat16)
-        kv_128.update_and_fetch(k_one, v_one)
-        assert kv_128.size() == 14560
-        assert int(kv_128.keys[0].shape[2]) == 14560
-        assert 8 * kv_128.nbytes == 134_184_960 <= 128 * (1024**2)
+        eff_step = gkl.waterfill_active_global_budgets([14560] * 8, wb_budgets, min_slots=70)
+        for kv_i, b_lim in zip(wb_kvs, eff_step):
+            kv_i.update_and_fetch(k_pre, v_pre)
+            kv_i._alloc_cap = int(b_lim)
+            kv_i.update_and_fetch(k_one, v_one)
+        assert [kv_i.size() for kv_i in wb_kvs] == [14560] * 8
+        assert [int(kv_i.keys[0].shape[2]) for kv_i in wb_kvs] == [14560] * 8
+        assert sum(kv_i.nbytes for kv_i in wb_kvs) == 134_184_960 <= 128 * (1024**2)
 
         # Verify decode works cleanly even on mlx-vlm builds whose quantized_scaled_dot_product_attention lacks `sinks=`
         import mlx_vlm.models.base as _vlm_base

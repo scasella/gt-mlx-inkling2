@@ -153,6 +153,14 @@ class MLXRollingKVCache:
         self.offset = prev_offset + num_steps
         return self.keys, self.values
 
+    def trim_to_active(self) -> None:
+        """Trim any trailing unused decode pre-allocation padding down to exact ``self._len``."""
+        if self.keys is None or self.values is None or self.kept_positions is None:
+            return
+        if int(self.keys[0].shape[2]) > self._len:
+            self.keys, self.values = tree_map(lambda x: x[..., : self._len, :], (self.keys, self.values))
+            self.kept_positions = self.kept_positions[:, : self._len]
+
     def compact(self, keep_indices: mx.array) -> None:
         """Compact active KV entries to ``keep_indices: (H_kv, B_l)`` while preserving ``offset``."""
         assert self.keys is not None and self.values is not None and self.kept_positions is not None
@@ -328,8 +336,11 @@ class MLXQuantizedRollingKVCache:
             el_per_int = 8 * mx.uint32.size // self.bits
             if self.keys is None or (prev_len + 1) > int(self.keys[0].shape[2]):
                 step = self.decode_step
-                if self.max_size is not None:
-                    cap_rem = int(self.max_size) - prev_len
+                alloc_limit = getattr(self, "_alloc_cap", None)
+                if alloc_limit is None:
+                    alloc_limit = self.max_size
+                if alloc_limit is not None:
+                    cap_rem = int(alloc_limit) - prev_len
                     step = max(1, min(step, cap_rem)) if cap_rem > 0 else 1
                 shape = (bsz, n_kv_heads, step)
 
@@ -384,6 +395,14 @@ class MLXQuantizedRollingKVCache:
         self.offset = prev_offset + num_steps
         assert self.keys is not None and self.values is not None
         return self.keys, self.values
+
+    def trim_to_active(self) -> None:
+        """Trim any trailing unused decode pre-allocation padding down to exact ``self._len``."""
+        if self.keys is None or self.values is None or self.kept_positions is None:
+            return
+        if int(self.keys[0].shape[2]) > self._len:
+            self.keys, self.values = tree_map(lambda x: x[..., : self._len, :], (self.keys, self.values))
+            self.kept_positions = self.kept_positions[:, : self._len]
 
     def compact(self, keep_indices: mx.array) -> None:
         """Compact quantized ``(w_q, scales, biases)`` to ``keep_indices: (H_kv, B_l)``."""
