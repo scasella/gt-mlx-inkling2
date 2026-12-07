@@ -216,13 +216,42 @@ def test_gptq_experts_batch_beats_rtn_on_correlated_hessian() -> None:
 
 
 def test_cli_default_calib_json_resolves_from_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Installed console script `gt-mlx-inkling` (src/mlx_gtkv/inkling2/cli.py) finds data/calibration_loop_torque.json even from another cwd."""
+    """Installed console script `gt-mlx-inkling` resolves bundled package calibration JSON even from another cwd."""
     from mlx_gtkv.inkling2 import cli as ink_cli
 
     monkeypatch.chdir(tmp_path)
     resolved = ink_cli._default_calib_json()
     assert resolved.is_file(), f"Expected calibration_loop_torque.json, got {resolved}"
-    assert resolved.resolve() == (DATA_DIR / "calibration_loop_torque.json").resolve()
+    assert resolved.read_bytes() == (DATA_DIR / "calibration_loop_torque.json").read_bytes()
+    assert (DATA_DIR / "dataset_provenance.json").is_file()
+
+
+def test_exporter_safety_guards_and_provenance(tmp_path: Path) -> None:
+    """Exporter refuses destructive overwrite by default and never fabricates commit SHAs for local dirs."""
+    from mlx_gtkv.inkling2.exporter import _detect_upstream_provenance, _validate_safe_export_dir
+
+    up_dir = tmp_path / "upstream"
+    up_dir.mkdir()
+    (up_dir / "config.json").write_text('{"model_type": "inkling2_loop"}\n', encoding="utf-8")
+
+    out_dir = tmp_path / "existing_export"
+    out_dir.mkdir()
+    (out_dir / "keep_me.txt").write_text("user data", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        _validate_safe_export_dir(out_dir, up_dir, overwrite=False)
+    # Must still be intact
+    assert (out_dir / "keep_me.txt").read_text(encoding="utf-8") == "user data"
+
+    # Explicit overwrite allowed, but overlapping upstream_dir is always rejected
+    _validate_safe_export_dir(out_dir, up_dir, overwrite=True)
+    with pytest.raises(ValueError):
+        _validate_safe_export_dir(up_dir, up_dir, overwrite=True)
+
+    prov = _detect_upstream_provenance(up_dir)
+    assert prov["upstream_revision_verified"] is False
+    assert prov["upstream_commit_sha"] == "unverified_local"
+    assert prov["upstream_config_sha256"] is not None
 
 def test_locked_telemetry_byte_parity_zero_leakage_and_observatory_js() -> None:
     audit_path = DATA_DIR / "wave15_audit_summary.json"
@@ -386,13 +415,51 @@ def test_toy_inkling2_loop_gt_mlx_and_gt_kv_metal() -> None:
                 gvs_4b,
                 policy=pol,  # type: ignore[arg-type]
                 target_budgets=meta_4b["global_budgets"],
-                max_tokens=6,
+                max_tokens=10,
+                eos_token_id=None,
+                chunk_size=32,
+                keep_tail=12,
+                decode_compact_headroom=4,
+            )
+            assert len(gen_ids) == 10
+            assert stats["n_compactions"] >= 1
+            assert stats["decode_compactions"] >= 1
+            assert sum(stats["global_sizes"]) <= sum(meta_4b["global_budgets"])
+            assert stats["global_kv_bytes"] == gkl.global_kv_nbytes(c_4b, gvs_4b)
+
+        # Verify decode works cleanly even on mlx-vlm builds whose quantized_scaled_dot_product_attention lacks `sinks=`
+        import mlx_vlm.models.base as _vlm_base
+
+        orig_qsdpa = _vlm_base.quantized_scaled_dot_product_attention
+
+        def _legacy_qsdpa_no_sinks(queries, keys, values, scale, mask=None, group_size=64, bits=4):
+            raise AssertionError("Should fall back to sink-augmented FlashAttention when `sinks` is absent!")
+
+        gkl.unpatch_inkling2_gtkv_attention(lm)
+        _vlm_base.quantized_scaled_dot_product_attention = _legacy_qsdpa_no_sinks
+        try:
+            gkl.patch_inkling2_gtkv_attention(lm)
+            c_leg, gvs_leg, meta_leg = gkl.make_inkling2_gtkv_cache(
+                lm, policy="GTKV_4Bit_SO4_Uniform", max_global_slots=40
+            )
+            gen_leg, stats_leg = gkl.generate_inkling2_greedy(
+                lm,
+                mx.array(rng.integers(0, 256, size=(1, 48), dtype=np.int32)),
+                c_leg,
+                gvs_leg,
+                policy="GTKV_4Bit_SO4_Uniform",
+                target_budgets=meta_leg["global_budgets"],
+                max_tokens=4,
                 eos_token_id=None,
                 chunk_size=32,
                 keep_tail=12,
             )
-            assert len(gen_ids) == 6
-            assert stats["n_compactions"] >= 1
+            assert len(gen_leg) == 4
+            assert sum(stats_leg["global_sizes"]) <= sum(meta_leg["global_budgets"])
+        finally:
+            gkl.unpatch_inkling2_gtkv_attention(lm)
+            _vlm_base.quantized_scaled_dot_product_attention = orig_qsdpa
+            gkl.patch_inkling2_gtkv_attention(lm)
 
         k_sp = mx.random.normal((1, 2, 64, 128), dtype=mx.bfloat16) * 0.4
         sp = np.zeros(128, dtype=np.float32)

@@ -310,20 +310,20 @@ def build_chart1_pareto(audit: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     c = DualCanvas(W, H)
     mods = audit["campaign_a"]["models"]
 
-    c.text(36, 40, "Inkling-2-Mini (26.4B / 5.4B Active Looped MoE): Accuracy vs. Unified Memory Pareto", size=20, bold=True, fill="#0f172a")
+    c.text(36, 40, "Inkling-2-Mini (26.4B / 5.4B Active Looped MoE): Accuracy vs. Checkpoint Footprint Pareto", size=20, bold=True, fill="#0f172a")
     c.text(36, 63, "Native Apple Silicon MLX Drop-In Checkpoints on 24 GB M4 Pro | Strict Byte Parity vs. VisualInference Calibrated GPTQ", size=12.5, fill="#475569")
 
     # Cross-tier inversion callout banner
     c.rect(36, 78, W - 72, 54, fill="#ecfdf5", stroke="#10b981", stroke_width=1.5, rx=10)
     c.text(
         54, 101,
-        "Cross-Tier Pareto Inversion: GT-MLX 2-bit Drop-In (9.061 GiB disk, 11.52 GiB Peak Metal — swap-free on 16 GB Macs)",
+        "Cross-Tier Pareto Inversion: GT-MLX 2-bit Drop-In (9.061 GiB disk, 11.52 GiB Peak Metal — 16 GB Mac tier)",
         size=13, bold=True, fill="#065f46",
     )
     c.text(
         54, 121,
-        "outperforms VisualInference Uniform 3-bit (11.911 GiB disk, 14.37 GiB Peak Metal) by +6.00 pp on Pooled-400 (80.50% vs 74.50%) and +25.84 pp on GSM8K (91.67% vs 65.83%), saving 2.85 GiB RAM.",
-        size=11.5, fill="#047857",
+        "outperforms VisualInference Uniform 3-bit (11.911 GiB disk, 14.37 GiB Peak Metal) by +6.00 pp on Pooled-400 (80.50% vs 74.50%) and +25.83 pp on GSM8K (91.67% vs 65.83%), saving 2.85 GiB disk / 2.84 GiB Metal.",
+        size=11.0, fill="#047857",
     )
 
     panels = [
@@ -393,10 +393,10 @@ def build_chart1_pareto(audit: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         # Cross-tier inversion dashed arrow line (GT 2-bit vs VI 3-bit)
         c.line(gt2_x, gt2_y, vi3_x, vi3_y, stroke="#10b981", stroke_width=1.8, dash=(4, 4))
         mid_x, mid_y = (gt2_x + vi3_x) / 2.0, (gt2_y + vi3_y) / 2.0
-        inv_lbl = "+6.00 pp & -2.85 GiB" if p_idx == 0 else "+25.84 pp & -2.85 GiB"
+        inv_lbl = "+6.00 pp & -2.85 GiB disk" if p_idx == 0 else "+25.83 pp & -2.85 GiB disk"
         box_dy = 26 if p_idx == 0 else -26
-        c.rect(mid_x - 68, mid_y + box_dy - 14, 136, 20, fill="#ecfdf5", stroke="#10b981", stroke_width=1.0, rx=5)
-        c.text(mid_x, mid_y + box_dy, inv_lbl, size=10.0, bold=True, fill="#065f46", anchor="middle")
+        c.rect(mid_x - 80, mid_y + box_dy - 14, 160, 20, fill="#ecfdf5", stroke="#10b981", stroke_width=1.0, rx=5)
+        c.text(mid_x, mid_y + box_dy, inv_lbl, size=9.8, bold=True, fill="#065f46", anchor="middle")
 
         # Plot markers & non-overlapping labels
         for mid, label, col, shape, off0, off1 in pts_cfg:
@@ -508,7 +508,8 @@ def build_chart2_benchmarks_and_kl(audit: dict[str, Any], out_dir: Path) -> dict
             c.rect(bx, by, bar_w, bh, fill=col, rx=3)
             # Stagger bar value labels slightly on adjacent bars to guarantee zero text collisions
             ly_off = -6 if si % 2 == 0 else -18
-            c.text(bx + bar_w / 2, by + ly_off, f"{val:.1f}", size=9.2, bold=(si in (1, 3)), fill="#0f172a", anchor="middle")
+            lbl_val = f"{val:.2f}" if mkey == "pooled_400_acc" else f"{val:.1f}"
+            c.text(bx + bar_w / 2, by + ly_off, lbl_val, size=8.8 if mkey == "pooled_400_acc" else 9.2, bold=(si in (1, 3)), fill="#0f172a", anchor="middle")
 
         c.text(cx, gy + gh + 20, tname, size=11.5, bold=True, fill="#0f172a", anchor="middle")
         c.text(cx, gy + gh + 35, f"({tn})", size=10.0, fill="#64748b", anchor="middle")
@@ -619,10 +620,10 @@ def build_chart3_loop_torque_heatmap(audit: dict[str, Any], calib: dict[str, Any
         size=12.0, fill="#475569",
     )
 
-    # Top Panel: Calibrated Loop Prior & Trajectory Torque across L0..L23
+    # Top Panel: Calibrated Loop Coordinate-Depth Combined Prior across L0..L23
     tx, ty, tw, th = 36, 84, W - 72, 260
     c.rect(tx, ty, tw, th, fill="#ffffff", stroke="#cbd5e1", stroke_width=1.3, rx=12)
-    c.text(tx + 20, ty + 26, "Panel A: Calibrated 48-Pass Loop Coordinate-Depth Priority & Mean Expert Trajectory Torque across 24 Physical Layers", size=14.0, bold=True, fill="#0f172a")
+    c.text(tx + 20, ty + 26, "Panel A: Calibrated 48-Pass Loop Coordinate-Depth Combined Prior across 24 Physical Layers", size=14.0, bold=True, fill="#0f172a")
     c.text(tx + 20, ty + 44, "L0..L5: 1x Prelude (NVFP4) | L6..L17: 3x Weight-Shared Looped Core (36 logical passes, NVFP4) | L18..L23: 1x Coda (L20..L23 MXFP8 High-Precision Readout)", size=10.8, fill="#64748b")
 
     gx, gy, gw, gh = tx + 150, ty + 66, tw - 210, 154
@@ -633,39 +634,40 @@ def build_chart3_loop_torque_heatmap(audit: dict[str, Any], calib: dict[str, Any
     c.text(gx + 12 * col_w, gy + 15, "3x Weight-Sharing Looped Core (L6-L17 -> 36 Passes)", size=10.5, bold=True, fill="#1d4ed8", anchor="middle")
     c.text(gx + 22 * col_w, gy + 15, "MXFP8 Readout", size=9.8, bold=True, fill="#b45309", anchor="middle")
 
+    # Use one unified vertical coordinate system (gy_plot, gh_plot) for BOTH ticks/gridlines AND bars!
+    gy_plot, gh_plot = gy + 24, gh - 24
     priors = [float(layers_cal[str(li)]["combined_prior"]) for li in range(24)]
-    p_max = max(priors) * 1.12
-    for kv in (0.0, 2.0, 4.0, 6.0):
-        if kv <= p_max:
-            yy = gy + gh - (kv / p_max) * gh
-            c.line(gx, yy, gx + gw, yy, stroke="#e2e8f0", stroke_width=1.0)
-            c.text(gx - 8, yy + 4, f"{kv:.1f}", size=9.8, fill="#334155", anchor="end")
-    c.line(gx, gy + gh, gx + gw, gy + gh, stroke="#94a3b8", stroke_width=1.2)
+    p_max = 5.5
+    for kv in (0.0, 2.0, 4.0, 5.0):
+        yy = gy_plot + gh_plot - (kv / p_max) * gh_plot
+        c.line(gx, yy, gx + gw, yy, stroke="#e2e8f0", stroke_width=1.0)
+        c.text(gx - 8, yy + 4, f"{kv:.1f}", size=9.8, fill="#334155", anchor="end")
+    c.line(gx, gy_plot + gh_plot, gx + gw, gy_plot + gh_plot, stroke="#94a3b8", stroke_width=1.2)
 
     for li in range(24):
-        bh = (priors[li] / p_max) * (gh - 24)
+        bh = (priors[li] / p_max) * gh_plot
         bx = gx + li * col_w + 6
         bcol = "#3b82f6" if 6 <= li < 18 else ("#f59e0b" if li >= 20 else "#94a3b8")
-        c.rect(bx, gy + gh - bh, col_w - 12, bh, fill=bcol, rx=3)
-        c.text(gx + (li + 0.5) * col_w, gy + gh - bh - 5, f"{priors[li]:.2f}", size=8.8, bold=(6 <= li < 18), fill="#0f172a", anchor="middle")
-        c.text(gx + (li + 0.5) * col_w, gy + gh + 16, f"L{li}", size=10.0, bold=(li in (5, 11, 17, 23)), fill="#1e293b", anchor="middle")
+        c.rect(bx, gy_plot + gh_plot - bh, col_w - 12, bh, fill=bcol, rx=3)
+        c.text(gx + (li + 0.5) * col_w, gy_plot + gh_plot - bh - 5, f"{priors[li]:.2f}", size=8.8, bold=(6 <= li < 18), fill="#0f172a", anchor="middle")
+        c.text(gx + (li + 0.5) * col_w, gy_plot + gh_plot + 16, f"L{li}", size=10.0, bold=(li in (5, 11, 17, 23)), fill="#1e293b", anchor="middle")
 
-    c.text(tx + 58, gy + gh / 2, "Loop-Torque", size=10.5, bold=True, fill="#334155", anchor="middle")
-    c.text(tx + 58, gy + gh / 2 + 14, "Prior Weight", size=10.5, bold=True, fill="#334155", anchor="middle")
+    c.text(tx + 58, gy_plot + gh_plot / 2, "Combined", size=10.5, bold=True, fill="#334155", anchor="middle")
+    c.text(tx + 58, gy_plot + gh_plot / 2 + 14, "Loop Prior", size=10.5, bold=True, fill="#334155", anchor="middle")
 
     # Bottom Panel: Layerwise Bit-Allocation Heatmap (VI vs GT-MLX 2-bit vs GT-MLX 3-bit)
     bx0, by0, bw0, bh0 = 36, 360, W - 72, 496
     c.rect(bx0, by0, bw0, bh0, fill="#ffffff", stroke="#cbd5e1", stroke_width=1.3, rx=12)
-    c.text(bx0 + 20, by0 + 28, "Panel B: Layerwise MoE Bit-Allocation Heatmap & ~1.05 GiB Sparse-Lookup Byte Reinvestment", size=14.0, bold=True, fill="#0f172a")
+    c.text(bx0 + 20, by0 + 28, "Panel B: Layerwise MoE Bit-Allocation Heatmap & Non-MoE Byte Reinvestment (771 MiB @ 2b / 690 MiB @ 3b)", size=14.0, bold=True, fill="#0f172a")
     c.text(
         bx0 + 20, by0 + 47,
-        "VisualInference locks 1.98 GB of sparse embed_tokens/vision_tower/dense layers at 8-bit while crushing all 3x-looped experts flat to 2-bit.",
+        "VisualInference locks 1,911 MiB (1.87 GiB) of dense embed/vision/attn/lm_head at 8-bit while crushing all 3x-looped experts flat to 2-bit or 3-bit.",
         size=10.8, fill="#64748b",
     )
     c.text(
         bx0 + 20, by0 + 63,
-        "GT-MLX compresses sparse lookup (embed/vision) to 4-bit & lm_head to 6-bit, reinvesting ~1.05 GiB directly into 3-bit/4-bit looped core & down_proj residual writers.",
-        size=10.8, bold=True, fill="#0f766e",
+        "GT-MLX compresses embed/vision to 4-bit, attn to 4.23b/5.28b & lm_head to 6-bit, reinvesting 771 MiB (2b) / 690 MiB (3b) into 3b/4b looped core & down_proj experts.",
+        size=10.5, bold=True, fill="#0f766e",
     )
 
     bit_colors = {
@@ -714,13 +716,13 @@ def build_chart3_loop_torque_heatmap(audit: dict[str, Any], calib: dict[str, Any
     # Dense / Non-MoE Reinvestment Comparison Card at bottom of Panel B
     dy = by0 + 382
     c.rect(bx0 + 20, dy, bw0 - 40, 96, fill="#f8fafc", stroke="#cbd5e1", stroke_width=1.1, rx=10)
-    c.text(bx0 + 36, dy + 22, "Non-MoE Budget Comparison (Where GT-MLX Finds ~1.05 GiB to Protect the 3x Looped Core):", size=11.5, bold=True, fill="#0f172a")
+    c.text(bx0 + 36, dy + 22, "Exact Non-MoE Quantized Budget Accounting (8-bit g=64 = 1,911.1 MiB -> GT 2b saves 771.5 MiB / 0.75 GiB; GT 3b saves 690.4 MiB / 0.67 GiB):", size=11.0, bold=True, fill="#0f172a")
 
     dense_cols = [
-        ("embed_tokens (463M)", "VI: 8-bit (496.9 MiB)", "GT 2b/3b: 4-bit (248.5 MiB) -> saves 248 MiB"),
-        ("vision_tower (316M)", "VI: 8-bit (338.6 MiB)", "GT 2b/3b: 4-bit (169.3 MiB) -> saves 169 MiB"),
-        ("self_attn (644M, 144x)", "VI: 8-bit (725.9 MiB)", "GT 2b: 4.23b (363 MiB) | GT 3b: 5.28b (444 MiB)"),
-        ("lm_head (463M readout)", "VI: 8-bit (496.9 MiB)", "GT 2b/3b: 6-bit (358.9 MiB) -> protects KL & code"),
+        ("embed_tokens (463.2M)", "VI 8-bit: 469.3 MiB", "GT 4-bit: 248.5 MiB (saves 220.9 MiB)"),
+        ("vision_tower (315.6M)", "VI 8-bit: 319.8 MiB", "GT 4-bit: 169.3 MiB (saves 150.5 MiB)"),
+        ("self_attn (644.1M, 144x)", "VI 8-bit: 652.6 MiB", "GT 2b: 363.0M (-289.7) | 3b: 444.0M (-208.6)"),
+        ("lm_head (463.2M readout)", "VI 8-bit: 469.3 MiB", "GT 6-bit: 358.9 MiB (saves 110.4 MiB)"),
     ]
     for di, (dtitle, d_vi, d_gt) in enumerate(dense_cols):
         dx_col = bx0 + 36 + di * 332
@@ -839,17 +841,23 @@ def build_chart4_gtkv_128k(
         dx_m = -16 if i in (1, 2) else 0
         c.text(px_i + dx_m, py_i - 11, f"{mv:.0f}M", size=9.5, bold=True, fill="#475569", anchor="middle")
 
-    # GT-KV 4-Bit flat 127.97 MiB line (post-57df5a0 water-fill utilizes full 127.97 MiB from 16K..128K!)
-    gt_pts = [(xs2[i], gy2 + gh2 - (127.969 / max_mib) * gh2) for i in range(4)]
+    # GT-KV 4-Bit measured Campaign B retrieval line (124.765 MiB @ 16K pre-waterfill; 127.969 MiB @ 32K..128K)
+    gt_pts = []
+    for i, lk in enumerate(lengths):
+        mv = float(pols["GTKV_4Bit_SO4_LoopWorkbench"]["lengths"][lk]["global_kv_mib"])
+        gt_pts.append((xs2[i], gy2 + gh2 - (mv / max_mib) * gh2))
     c.polyline(gt_pts, stroke="#0d9488", stroke_width=2.8)
     for i, (px_i, py_i) in enumerate(gt_pts):
         c.diamond(px_i, py_i, 6.2, fill="#0d9488")
-    c.text((xs2[1] + xs2[2]) / 2, gt_pts[0][1] - 12, "GT-KV 4-Bit: Flat 127.97 MiB (16K-128K)", size=10.2, bold=True, fill="#0f766e", anchor="middle")
+    # Distinct v1.1 dynamic water-fill marker at 16K (127.969 MiB from waterfill_16k_kl_check.json)
+    wf16_y = gy2 + gh2 - (127.969 / max_mib) * gh2
+    c.circle(xs2[0], wf16_y, 4.2, fill="#2563eb")
+    c.text((xs2[1] + xs2[2]) / 2, gt_pts[1][1] - 14, "GT-KV 4-Bit: 124.8M (16K W15) -> 128.0M (32K-128K & v1.1 16K)", size=9.2, bold=True, fill="#0f766e", anchor="middle")
 
     # 128K Peak Metal + 16K Waterfill KL Summary Box
     c.rect(px2 + 18, py + 530, pw - 36, 140, fill="#eff6ff", stroke="#93c5fd", stroke_width=1.0, rx=8)
     c.text(px2 + 28, py + 550, "128K Total M4 Pro Peak Metal Working Set:", size=10.8, bold=True, fill="#1e3a8a")
-    c.text(px2 + 28, py + 569, "- Uncompressed BF16 (2-bit): 16.02 GiB (4.11 GiB KV)", size=9.8, fill="#334155")
+    c.text(px2 + 28, py + 569, "- Uncompressed BF16 (2-bit): 16.02 GiB (4.016 GiB / 4,112 MiB KV)", size=9.5, fill="#334155")
     c.text(px2 + 28, py + 586, "- GT-MLX 2-bit + GT-KV: 11.38 GiB (-4.64 GiB saved!)", size=9.8, bold=True, fill="#0f766e")
     c.text(px2 + 28, py + 603, f"- GT-MLX 3-bit + GT-KV: {p3b['131072']['peak_metal_gib']:.2f} GiB ({p3b['131072']['decode_tok_s']:.1f} tok/s, 100% acc)", size=9.8, bold=True, fill="#1d4ed8")
 

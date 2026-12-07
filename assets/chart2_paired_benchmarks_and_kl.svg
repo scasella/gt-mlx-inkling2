@@ -71,13 +71,13 @@ text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica
 <text x="648.4" y="718.0" font-size="8.8" font-weight="400" fill="#b45309" text-anchor="middle">2b: 36 vs 40 (p=0.125 n.s.)</text>
 <text x="648.4" y="732.0" font-size="8.8" font-weight="400" fill="#b45309" text-anchor="middle">3b: 37 vs 40 (p=0.25 n.s.)</text>
 <rect x="742.8" y="356.8" width="30.0" height="307.2" rx="3.0" fill="#94a3b8"/>
-<text x="757.8" y="350.8" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">64.0</text>
+<text x="757.8" y="350.8" font-size="8.8" font-weight="400" fill="#0f172a" text-anchor="middle">64.00</text>
 <rect x="775.8" y="277.6" width="30.0" height="386.4" rx="3.0" fill="#0d9488"/>
-<text x="790.8" y="259.6" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">80.5</text>
+<text x="790.8" y="259.6" font-size="8.8" font-weight="700" fill="#0f172a" text-anchor="middle">80.50</text>
 <rect x="810.8" y="306.4" width="30.0" height="357.6" rx="3.0" fill="#fdba74"/>
-<text x="825.8" y="300.4" font-size="9.2" font-weight="400" fill="#0f172a" text-anchor="middle">74.5</text>
+<text x="825.8" y="300.4" font-size="8.8" font-weight="400" fill="#0f172a" text-anchor="middle">74.50</text>
 <rect x="843.8" y="278.8" width="30.0" height="385.2" rx="3.0" fill="#2563eb"/>
-<text x="858.8" y="260.8" font-size="9.2" font-weight="700" fill="#0f172a" text-anchor="middle">80.2</text>
+<text x="858.8" y="260.8" font-size="8.8" font-weight="700" fill="#0f172a" text-anchor="middle">80.25</text>
 <text x="806.8" y="684.0" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Pooled-400</text>
 <text x="806.8" y="699.0" font-size="10.0" font-weight="400" fill="#64748b" text-anchor="middle">(N=400)</text>
 <text x="806.8" y="718.0" font-size="8.8" font-weight="700" fill="#0f766e" text-anchor="middle">2b: +16.5pp (p=2.40e-13)</text>

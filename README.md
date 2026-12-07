@@ -12,9 +12,9 @@ Pre-quantized native `mlx-vlm` Drop-In checkpoints on Hugging Face:
 
 ## Highlights (Apple M4 Pro `24 GB` Unified Memory)
 
-1. **Cross-Tier Pareto Inversion (`9.06 GiB` beats `11.91 GiB`):** `GT-MLX 2-bit Drop-In` (`9.061 GiB` disk, `11.52 GiB` Peak Metal — swap-free on `16 GB` Macs) outperforms `VisualInference/Inkling-2-Mini-MLX-2bit` by **`+16.50 pp`** on `Pooled-400` (`+52.50 pp` on `GSM8K`, `63 vs 0` discordant, `McNemar p = 2.17e-19`, `-31.3%` Teacher `KL`, `32/32` sequences won, `Wilcoxon p = 4.66e-10`) and **beats `VisualInference/Inkling-2-Mini-MLX-3bit` (`11.911 GiB`)** by **`+6.00 pp` on `Pooled-400`** (`80.50%` vs `74.50%`) and **`+25.84 pp` on `GSM8K`** (`91.67%` vs `65.83%`) while saving **`2.85 GiB`** RAM.
+1. **Cross-Tier Pareto Inversion (`9.06 GiB` beats `11.91 GiB`):** `GT-MLX 2-bit Drop-In` (`9.061 GiB` disk, `11.52 GiB` Peak Metal measured on `24 GB` M4 Pro — sized for `16 GB / 18 GB` Macs) outperforms `VisualInference/Inkling-2-Mini-MLX-2bit` by **`+16.50 pp`** on `Pooled-400` (`+52.50 pp` on `GSM8K`, `63 vs 0` discordant, `McNemar p = 2.17e-19`, `-31.3%` Teacher `KL`, `32/32` sequences won, `Wilcoxon p = 4.66e-10`) and **beats `VisualInference/Inkling-2-Mini-MLX-3bit` (`11.911 GiB`)** by **`+6.00 pp` on `Pooled-400`** (`80.50%` vs `74.50%`) and **`+25.83 pp` on `GSM8K`** (`91.67%` vs `65.83%`, `31/120` tasks) while saving **`2.85 GiB` disk / `2.84 GiB` Peak Metal**.
 2. **24 GB Flagship (`11.91 GiB`):** `GT-MLX 3-bit Drop-In` achieves `0.02133` nats Teacher `KL` (`93.98%` top-1 agreement), `68.75%` `MBPP-Verified pass@1`, `86.67%` `GSM8K` (`+20.83 pp` vs `VI 3-bit`, `p = 1.62e-06`), and `80.25%` `Pooled-400` (`+5.75 pp`, `p = 8.24e-04`) at `29.9 tok/s`.
-3. **`128K` `GT-KV` `8`-Global-Pass `SO(4)` `4-Bit` Engine:** Surgically compresses only the `8` global full-attention passes (`L5, L11x3, L17x3, L23`) while leaving all `40` local `1024`-window caches, `48` short-conv `ArraysCache(4)` states, banded relative bias, and learned attention sinks untouched — delivering **`32.1x`** global KV compression (`4,112 -> 127.97 MiB`), **`30/30` (`100.0%`)** multi-needle retrieval vs `20/30` (`66.7%`) uncompressed `BF16`, **`2.1x` faster `128K` decode** (`29.4` vs `14.0 tok/s`), flat **`11.38 GiB`** (`2-bit`) / **`14.19 GiB`** (`3-bit`) `128K` Peak Metal, and **`0` stranded slots at `16K`** via `waterfill_active_global_budgets`.
+3. **`128K` `GT-KV` `8`-Global-Pass `SO(4)` `4-Bit` Engine:** Surgically compresses only the `8` global full-attention passes (`L5, L11x3, L17x3, L23`) while leaving all `40` local `1024`-window caches, `48` short-conv `ArraysCache(4)` states, banded relative bias, and learned attention sinks untouched — delivering **`32.1x`** global KV compression (`4,112 -> 127.97 MiB`), **`30/30` (`100.0%`)** multi-needle retrieval across `16K–128K` on 2-bit (`10/10` across `64K–128K` on 3-bit) vs `20/30` (`66.7%`) uncompressed `BF16`, **`2.1x` faster `128K` decode** (`29.4` vs `14.0 tok/s`), flat **`11.38 GiB`** (`2-bit`) / **`14.19 GiB`** (`3-bit`) `128K` Peak Metal, and **`0` stranded slots at `16K`** via `waterfill_active_global_budgets`.
 4. **Zero-CDN Interactive Observatory:** Open [`observatory/inkling2_loop_observatory.html`](./observatory/inkling2_loop_observatory.html) locally in any browser (zero external network calls; includes FP64 JS `#rotorSinkTestBtn` verifying exact `SO(128)` + learned-sink invariance `< 1e-12`).
 
 ![Pareto Frontier](./assets/chart1_pareto_memory_vs_accuracy.png)
@@ -33,23 +33,25 @@ pip install -e ".[dev]"        # Pure-NumPy/SciPy offline core + tests (0 mlx/to
 pip install -e ".[mlx,dev]"    # Full Apple Silicon Metal runtime (requires mlx-vlm>=0.8.3 with inkling2 support)
 ```
 
+> **Runtime Note:** `GT-KV` automatically dispatches fused `quantized_scaled_dot_product_attention(..., sinks=sinks)` on `mlx-vlm` builds that support `sinks=` (e.g., `Neywa-Labs/mlx-vlm@e46fb77`) and falls back cleanly to exact sink-augmented FlashAttention on builds without `sinks=`.
+
 ### Generate with `128K` `GT-KV` (`SO(4)` `4-Bit` Global KV Cache)
 
-> **Policy Tip:** Use `--policy GTKV_4Bit_SO4_Uniform` (`0.01880` nats `16K` `KL`, `94.74%` top-1) for **`<= 32K` dense coding**, and `--use-gtkv` (`GTKV_4Bit_SO4_LoopWorkbench`, `30/30` multi-needle retrieval, `11.38 GiB` Peak Metal @ `128K`) for **`32K–128K` long-horizon retrieval**.
+> **Policy Tip:** Use `--policy GTKV_4Bit_SO4_Uniform` (`0.01880` nats `16K` dense `KL`, `94.74%` top-1 on the `16K` dense prefix check) for **short/medium dense-context coding**, and `--use-gtkv` (`GTKV_4Bit_SO4_LoopWorkbench`, `30/30` multi-needle retrieval across `16K–128K`, `11.38 GiB` Peak Metal @ `128K`) for **long-horizon retrieval**. `--max-kv-mib 128` (default) allocates **`14,560` slots/pass (`127.969 MiB`)**, matching the exact benchmarked configuration.
 
 ```bash
-# 32K–128K long-horizon retrieval (LoopWorkbench + SO(4) 4-bit):
+# Long-horizon retrieval (LoopWorkbench + SO(4) 4-bit, 14,560 slots/pass = 127.969 MiB):
 python scripts/gt_mlx_inkling_cli.py generate \
   --model scasella91/Inkling-2-Mini-GT-MLX-2bit \
   --use-gtkv \
-  --max-kv-mib 192 \
+  --max-kv-mib 128 \
   --prompt "Explain how 3x weight-sharing looped MoE layers amplify quantization error."
 
-# <= 32K dense coding / continuation fidelity (Uniform SO(4) 4-bit):
+# Dense-context coding / continuation fidelity (Uniform SO(4) 4-bit, lowest measured 16K KL):
 python scripts/gt_mlx_inkling_cli.py generate \
   --model scasella91/Inkling-2-Mini-GT-MLX-2bit \
   --policy GTKV_4Bit_SO4_Uniform \
-  --max-kv-mib 192 \
+  --max-kv-mib 128 \
   --prompt "Explain Rank-2 Schur value leverage."
 ```
 

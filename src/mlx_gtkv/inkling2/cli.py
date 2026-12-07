@@ -6,7 +6,7 @@ Subcommands:
     memory tier (e.g. ``--budget-gib 9.06`` for 16 GB Macs or ``--budget-gib 11.91`` for 24 GB Macs)
     using 3-stage bounded-RAM streaming calibration and ``--export-dir <path>``.
   - ``generate``: Run greedy inference on any ``Inkling-2-Mini`` MLX checkpoint with optional
-    ``--use-gtkv --max-kv-mib 192`` 8-global-pass ``SO(4)`` 4-bit KV cache.
+    ``--use-gtkv --max-kv-mib 128`` (``14,560`` slots/pass = ``127.969 MiB``) 8-global-pass ``SO(4)`` 4-bit KV cache.
   - ``inspect-loop-torque``: Inspect calibrated 24-layer x 3-loop (48-pass) trajectory torque,
     empirical 3-pass Jacobian amplification ``gamma_loop``, and bit allocation plans.
 """
@@ -25,6 +25,14 @@ for _cand in (_HERE, _HERE.parent / "src", _HERE.parents[1] if len(_HERE.parents
 
 
 def _default_calib_json() -> Path:
+    try:
+        from importlib import resources as _ilr
+
+        pkg_res = _ilr.files("mlx_gtkv.inkling2").joinpath("data/calibration_loop_torque.json")
+        if pkg_res.is_file():
+            return Path(str(pkg_res))
+    except Exception:
+        pass
     search_roots = (_HERE, *_HERE.parents[:4], Path.cwd())
     for root in search_roots:
         for cand in (
@@ -33,7 +41,7 @@ def _default_calib_json() -> Path:
         ):
             if cand.is_file():
                 return cand
-    return _HERE.parent / "data" / "calibration_loop_torque.json"
+    return _HERE / "data" / "calibration_loop_torque.json"
 
 
 def _cmd_inspect_loop_torque(args: argparse.Namespace) -> int:
@@ -156,6 +164,7 @@ def _cmd_quantize(args: argparse.Namespace) -> int:
         calib_dir=Path(args.calib_dir).expanduser().resolve() if args.calib_dir else None,
         ephemeral_dir=Path(args.ephemeral_dir).expanduser().resolve(),
         include_mtp=(not args.no_mtp),
+        overwrite=bool(args.overwrite),
     )
     print(json.dumps(res, indent=2))
     return 0
@@ -176,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_q.add_argument("--upstream-dir", type=str, default=None, help="Optional existing local thinkingmachines/Inkling-2-Mini snapshot")
     p_q.add_argument("--calib-dir", type=str, default=None, help="Optional precomputed 3-stage calibration directory")
     p_q.add_argument("--ephemeral-dir", type=str, default="/tmp/gt_mlx_inkling_publish", help="Ephemeral scratch & HF cache root")
+    p_q.add_argument("--overwrite", action="store_true", help="Allow replacing an existing non-empty --export-dir")
     p_q.add_argument("--no-mtp", action="store_true", help="Omit optional mtp.safetensors speculative decoding head")
     p_q.set_defaults(func=_cmd_quantize)
 
@@ -195,7 +205,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Explicit global KV policy override",
     )
-    p_g.add_argument("--max-kv-mib", type=float, default=192.0, help="Hard global KV cache RAM cap in MiB")
+    p_g.add_argument(
+        "--max-kv-mib",
+        type=float,
+        default=128.0,
+        help="Hard global KV cache RAM cap in MiB (default 128.0 = 14,560 slots/pass = 127.969 MiB)",
+    )
     p_g.add_argument("--max-global-slots", type=int, default=None, help="Optional explicit average slots per global pass")
     p_g.add_argument("--max-tokens", type=int, default=256, help="Maximum tokens to generate")
     p_g.add_argument("--chunk-size", type=int, default=256, help="Chunk size for bounded-RAM prefill")

@@ -1,9 +1,16 @@
 gt-mlx-inkling2
 Copyright 2026 Stephen Casella
 
-This product includes software and quantization/KV-cache adapters built for
+This product includes software, quantization recipes, and KV-cache adapters built for
 Thinking Machines Lab's Inkling-2-Mini model:
   - Base Model: thinkingmachines/Inkling-2-Mini
   - Upstream Commit: fcd43a4241eb71e9f56f5f4d4bb125438cc613d9
   - Upstream License: Apache License, Version 2.0
   - Upstream Author: Thinking Machines Lab (https://huggingface.co/thinkingmachines/Inkling-2-Mini)
+
+The global attention adapter in src/mlx_gtkv/inkling2/gt_kv_loop.py adapts the
+Inkling2 Attention forward pass structure from mlx-vlm / HuggingFace Transformers:
+  - Copyright 2026 the HuggingFace Team. All rights reserved.
+  - Adapted for MLX from Transformers' Inkling2 implementation (mlx-vlm, Apache License 2.0).
+  - Modified by Stephen Casella (2026) to add 8-global-pass SO(4) R_128 orthogonal
+    rotation, 4-bit quantized rolling KV compaction, and learned-sink-preserving attention.

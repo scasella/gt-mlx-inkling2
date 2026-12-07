@@ -1,0 +1,31 @@
+{
+  "created_at": "2026-12-07T04:33:16Z",
+  "n_calib_seqs": 64,
+  "calib_seq_len": 512,
+  "calib_total_tokens": 32768,
+  "calib_domain_counts": {
+    "python_stdlib_calib": 16,
+    "synth_math_calib": 16,
+    "wikitext2_train": 32
+  },
+  "n_kl_eval_seqs": 32,
+  "kl_seq_len": 512,
+  "kl_total_tokens": 16384,
+  "kl_domain_counts": {
+    "python_stdlib_eval": 8,
+    "synth_math_eval": 8,
+    "wikitext2_test": 16
+  },
+  "benchmark_counts": {
+    "gsm8k": 120,
+    "mbpp_verified": 80,
+    "arc_challenge": 80,
+    "mmlu_stem": 80,
+    "tool_json": 40,
+    "total_reasoning_coding_items": 400
+  },
+  "calib_eval_exact_hash_overlap": 0,
+  "calib_eval_64char_substring_overlap": 0,
+  "calib_corpus_sha256": "f00c9c8e12cdf8d2480274c2d2bb701df96cf176a9e8f532c814f60d4cb8103f",
+  "eval_corpus_sha256": "9abb3cb8571a34e4f10436df82e1b6918009f08f099e9cbf41b3161ef16386d4"
+}

@@ -152,14 +152,14 @@ def download_upstream_inkling2(
     *,
     hf_cache_dir: Path,
     repo_id: str = UPSTREAM_REPO,
-    revision: str | None = None,
+    revision: str | None = UPSTREAM_COMMIT_SHA,
     include_mtp: bool = True,
 ) -> Path:
     """Download ``thinkingmachines/Inkling-2-Mini`` into ``target_dir``, resolve symlinks, and purge blob cache."""
     assert_min_free_ssd(22.0, target_dir.parent if target_dir.parent.exists() else Path("/tmp"))
     os.environ["HF_HUB_CACHE"] = str(hf_cache_dir)
     os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import HfApi, snapshot_download
 
     target_dir.mkdir(parents=True, exist_ok=True)
     hf_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -167,10 +167,22 @@ def download_upstream_inkling2(
     if not include_mtp:
         ignore.append("mtp.safetensors")
 
-    print(f"[download] {repo_id} -> {target_dir} (include_mtp={include_mtp}, free SSD before: {free_ssd_gib()} GiB)", flush=True)
+    resolved_sha = revision
+    try:
+        info = HfApi().model_info(repo_id=repo_id, revision=revision)
+        if getattr(info, "sha", None):
+            resolved_sha = str(info.sha)
+    except Exception:
+        pass
+
+    print(
+        f"[download] {repo_id}@{resolved_sha or 'default'} -> {target_dir} "
+        f"(include_mtp={include_mtp}, free SSD before: {free_ssd_gib()} GiB)",
+        flush=True,
+    )
     snapshot_download(
         repo_id=repo_id,
-        revision=revision,
+        revision=resolved_sha,
         local_dir=str(target_dir),
         cache_dir=str(hf_cache_dir),
         ignore_patterns=ignore,
@@ -182,6 +194,14 @@ def download_upstream_inkling2(
             shutil.move(str(real), str(p))
     purge_dir(target_dir / ".cache")
     purge_dir(hf_cache_dir)
+    _save_json(
+        target_dir / ".gt_mlx_upstream_provenance.json",
+        {
+            "repo_id": repo_id,
+            "requested_revision": revision,
+            "resolved_commit_sha": resolved_sha,
+        },
+    )
     assert_min_free_ssd(22.0, target_dir)
     mtp_b = (target_dir / "mtp.safetensors").stat().st_size if (target_dir / "mtp.safetensors").is_file() else 0
     print(
@@ -1285,6 +1305,52 @@ class _ShardedSafetensorsWriter:
         return int(total_disk), final_wm, shard_hashes
 
 
+def _validate_safe_export_dir(export_dir: Path, upstream_dir: Path, *, overwrite: bool) -> None:
+    """Refuse destructive overwrites unless explicitly opted in, and never touch dangerous paths."""
+    exp_res = export_dir.expanduser().resolve()
+    up_res = upstream_dir.expanduser().resolve()
+    home_res = Path.home().resolve()
+    if exp_res in {Path("/"), home_res, up_res} or exp_res in up_res.parents or up_res in exp_res.parents:
+        raise ValueError(
+            f"Refusing unsafe --export-dir {exp_res} (must not be /, home, upstream_dir, or nested with upstream_dir)."
+        )
+    if exp_res.exists():
+        if not exp_res.is_dir():
+            raise FileExistsError(f"--export-dir {exp_res} already exists and is not a directory.")
+        if any(exp_res.iterdir()) and not overwrite:
+            raise FileExistsError(
+                f"Refusing to overwrite non-empty --export-dir {exp_res}. "
+                "Specify an empty/new directory or pass --overwrite explicitly."
+            )
+
+
+def _detect_upstream_provenance(
+    upstream_dir: Path,
+    *,
+    upstream_repo: str | None = None,
+    upstream_revision: str | None = None,
+) -> dict[str, Any]:
+    """Return verified upstream provenance without fabricating a commit SHA for arbitrary local folders."""
+    prov_file = upstream_dir / ".gt_mlx_upstream_provenance.json"
+    if prov_file.is_file():
+        try:
+            loaded = json.loads(prov_file.read_text(encoding="utf-8"))
+            return {
+                "upstream_repo": upstream_repo or loaded.get("repo_id") or UPSTREAM_REPO,
+                "upstream_commit_sha": upstream_revision or loaded.get("resolved_commit_sha") or "unverified_local",
+                "upstream_revision_verified": bool(upstream_revision or loaded.get("resolved_commit_sha")),
+            }
+        except Exception:
+            pass
+    cfg_p = upstream_dir / "config.json"
+    return {
+        "upstream_repo": upstream_repo or f"local:{upstream_dir.name}",
+        "upstream_commit_sha": upstream_revision or "unverified_local",
+        "upstream_revision_verified": bool(upstream_revision),
+        "upstream_config_sha256": _sha256_file(cfg_p) if cfg_p.is_file() else None,
+    }
+
+
 def export_gt_mlx_checkpoint(
     upstream_dir: Path,
     calib_dir: Path,
@@ -1295,6 +1361,9 @@ def export_gt_mlx_checkpoint(
     tier_mode: str = "2bit",
     tag: str = "gt_mlx",
     include_mtp: bool = True,
+    overwrite: bool = False,
+    upstream_repo: str | None = None,
+    upstream_revision: str | None = None,
 ) -> dict[str, Any]:
     """Stream-quantize ``thinkingmachines/Inkling-2-Mini`` into a strict ``<= budget_bytes`` checkpoint."""
     import mlx.core as mx
@@ -1308,6 +1377,7 @@ def export_gt_mlx_checkpoint(
     )
     from mlx_vlm.models.inkling2 import Model, ModelConfig
 
+    _validate_safe_export_dir(export_dir, upstream_dir, overwrite=overwrite)
     assert_min_free_ssd(22.0, export_dir.parent if export_dir.parent.exists() else Path("/tmp"))
     init_metal_limits(16.0)
     t0 = time.perf_counter()
@@ -1316,6 +1386,9 @@ def export_gt_mlx_checkpoint(
     if not calib_json.is_file():
         raise FileNotFoundError(f"Missing calibration summary JSON at {calib_json}")
     calib_summary = json.loads(calib_json.read_text(encoding="utf-8"))
+    upstream_prov = _detect_upstream_provenance(
+        upstream_dir, upstream_repo=upstream_repo, upstream_revision=upstream_revision
+    )
     specs, fixed_bytes, cfg_dict = build_full_inkling2_specs(upstream_dir, calib_summary, tier_mode=tier_mode)
 
     header_reserve = 2 * 1024 * 1024
@@ -1352,7 +1425,9 @@ def export_gt_mlx_checkpoint(
         flush=True,
     )
 
-    purge_dir(export_dir)
+    if export_dir.exists() and any(export_dir.iterdir()):
+        # Only reached when overwrite=True was validated above AND calibration/planning succeeded.
+        purge_dir(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
     writer = _ShardedSafetensorsWriter(export_dir)
 
@@ -1570,8 +1645,9 @@ def export_gt_mlx_checkpoint(
 
     export_meta = {
         "tag": tag,
-        "upstream_repo": UPSTREAM_REPO,
-        "upstream_commit_sha": UPSTREAM_COMMIT_SHA,
+        "upstream_repo": upstream_prov["upstream_repo"],
+        "upstream_commit_sha": upstream_prov["upstream_commit_sha"],
+        "upstream_revision_verified": upstream_prov["upstream_revision_verified"],
         "license": "Apache-2.0",
         "architecture": architecture,
         "tier_mode": tier_mode,
@@ -1636,14 +1712,24 @@ def materialize_gt_mlx_checkpoint_cli(
     calib_dir: Path | None = None,
     ephemeral_dir: Path = Path("/tmp/gt_mlx_inkling_publish"),
     include_mtp: bool = True,
+    overwrite: bool = False,
+    upstream_revision: str | None = UPSTREAM_COMMIT_SHA,
 ) -> dict[str, Any]:
     """Reusable entry point called by ``gt-mlx-inkling quantize``."""
     ephemeral_dir.mkdir(parents=True, exist_ok=True)
     temp_up = False
     up = upstream_dir
-    if up is None:
+    if up is not None:
+        _validate_safe_export_dir(export_dir, up, overwrite=overwrite)
+    else:
+        _validate_safe_export_dir(export_dir, ephemeral_dir / "cli_upstream", overwrite=overwrite)
         up = ephemeral_dir / "cli_upstream"
-        download_upstream_inkling2(up, hf_cache_dir=ephemeral_dir / "hf_cache", include_mtp=include_mtp)
+        download_upstream_inkling2(
+            up,
+            hf_cache_dir=ephemeral_dir / "hf_cache",
+            revision=upstream_revision,
+            include_mtp=include_mtp,
+        )
         temp_up = True
     cd = calib_dir or (ephemeral_dir / "calib")
     try:
@@ -1662,6 +1748,9 @@ def materialize_gt_mlx_checkpoint_cli(
             tier_mode=tier_mode,
             tag=f"GT_MLX_{tier_mode}_{architecture}",
             include_mtp=include_mtp,
+            overwrite=overwrite,
+            upstream_repo=UPSTREAM_REPO if temp_up else None,
+            upstream_revision=upstream_revision if temp_up else None,
         )
     finally:
         if temp_up and up is not None:
@@ -1678,6 +1767,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--arch", choices=["dropin", "2bank"], default="dropin")
     p.add_argument("--tier", choices=["2bit", "3bit"], default="2bit")
     p.add_argument("--tag", type=str, default="GT_MLX_2bit_DropIn")
+    p.add_argument("--revision", type=str, default=UPSTREAM_COMMIT_SHA)
+    p.add_argument("--overwrite", action="store_true", help="Allow replacing an existing non-empty --export-dir")
     p.add_argument("--no-mtp", action="store_true")
     args = p.parse_args(argv)
 
@@ -1689,7 +1780,7 @@ def main(argv: list[str] | None = None) -> int:
     hf_cache = eph / "hf_cache"
 
     if args.worker == "download":
-        download_upstream_inkling2(up, hf_cache_dir=hf_cache, include_mtp=(not args.no_mtp))
+        download_upstream_inkling2(up, hf_cache_dir=hf_cache, revision=args.revision, include_mtp=(not args.no_mtp))
     elif args.worker == "prepare-data":
         prepare_calibration_data(up, data_dir=data_dir, art_dir=art_dir, hf_cache_dir=hf_cache)
     elif args.worker == "stage1":
@@ -1710,6 +1801,7 @@ def main(argv: list[str] | None = None) -> int:
             tier_mode=args.tier,
             tag=args.tag,
             include_mtp=(not args.no_mtp),
+            overwrite=bool(args.overwrite),
         )
     return 0
 

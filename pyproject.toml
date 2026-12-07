@@ -38,6 +38,9 @@ gt-mlx-inkling = "mlx_gtkv.inkling2.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"mlx_gtkv.inkling2" = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

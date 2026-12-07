@@ -89,15 +89,16 @@ text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica
 <text x="760.0" y="383.2" font-size="9.5" font-weight="700" fill="#475569" text-anchor="middle">2064M</text>
 <circle cx="876.0" cy="215.8" r="5.8" fill="#64748b" stroke="#ffffff" stroke-width="1.40"/>
 <text x="876.0" y="204.8" font-size="9.5" font-weight="700" fill="#475569" text-anchor="middle">4112M</text>
-<polyline fill="none" stroke="#0d9488" stroke-width="2.80" stroke-linejoin="round" stroke-linecap="round" points="576.0,562.9 676.0,562.9 776.0,562.9 876.0,562.9"/>
-<polygon points="576.0,556.7 582.2,562.9 576.0,569.1 569.8,562.9" fill="#0d9488" stroke="#ffffff" stroke-width="1.40"/>
+<polyline fill="none" stroke="#0d9488" stroke-width="2.80" stroke-linejoin="round" stroke-linecap="round" points="576.0,563.1 676.0,562.9 776.0,562.9 876.0,562.9"/>
+<polygon points="576.0,556.9 582.2,563.1 576.0,569.3 569.8,563.1" fill="#0d9488" stroke="#ffffff" stroke-width="1.40"/>
 <polygon points="676.0,556.7 682.2,562.9 676.0,569.1 669.8,562.9" fill="#0d9488" stroke="#ffffff" stroke-width="1.40"/>
 <polygon points="776.0,556.7 782.2,562.9 776.0,569.1 769.8,562.9" fill="#0d9488" stroke="#ffffff" stroke-width="1.40"/>
 <polygon points="876.0,556.7 882.2,562.9 876.0,569.1 869.8,562.9" fill="#0d9488" stroke="#ffffff" stroke-width="1.40"/>
-<text x="726.0" y="550.9" font-size="10.2" font-weight="700" fill="#0f766e" text-anchor="middle">GT-KV 4-Bit: Flat 127.97 MiB (16K-128K)</text>
+<circle cx="576.0" cy="562.9" r="4.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.40"/>
+<text x="726.0" y="548.9" font-size="9.2" font-weight="700" fill="#0f766e" text-anchor="middle">GT-KV 4-Bit: 124.8M (16K W15) -&gt; 128.0M (32K-128K &amp; v1.1 16K)</text>
 <rect x="510.0" y="618.0" width="400.0" height="140.0" rx="8.0" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.00"/>
 <text x="520.0" y="638.0" font-size="10.8" font-weight="700" fill="#1e3a8a" text-anchor="start">128K Total M4 Pro Peak Metal Working Set:</text>
-<text x="520.0" y="657.0" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">- Uncompressed BF16 (2-bit): 16.02 GiB (4.11 GiB KV)</text>
+<text x="520.0" y="657.0" font-size="9.5" font-weight="400" fill="#334155" text-anchor="start">- Uncompressed BF16 (2-bit): 16.02 GiB (4.016 GiB / 4,112 MiB KV)</text>
 <text x="520.0" y="674.0" font-size="9.8" font-weight="700" fill="#0f766e" text-anchor="start">- GT-MLX 2-bit + GT-KV: 11.38 GiB (-4.64 GiB saved!)</text>
 <text x="520.0" y="691.0" font-size="9.8" font-weight="700" fill="#1d4ed8" text-anchor="start">- GT-MLX 3-bit + GT-KV: 14.19 GiB (28.1 tok/s, 100% acc)</text>
 <text x="520.0" y="714.0" font-size="10.0" font-weight="700" fill="#1e3a8a" text-anchor="start">v1.1 Dynamic Water-Fill 16K Dense Codebase KL:</text>

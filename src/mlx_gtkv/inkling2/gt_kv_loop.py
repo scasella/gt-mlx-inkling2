@@ -1,3 +1,9 @@
+# Copyright 2026 Stephen Casella (GT-KV 8-global-pass SO(4) engine & compaction).
+# The Attention forward-pass adapter below incorporates and adapts the Inkling2
+# Attention structure from mlx-vlm / HuggingFace Transformers:
+#   Copyright 2026 the HuggingFace Team. All rights reserved.
+#   Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+#
 """``GT-KV`` ``8``-Global-Pass ``SO(4)`` ``4-Bit`` Cache for ``Inkling-2-Mini`` (``inkling2_loop``).
 
 Surgically attaches ``MLXQuantizedRollingKVCache`` (``group_size = 64``, ``bits = 4``,
@@ -370,7 +376,7 @@ def make_inkling2_gtkv_cache(
     model: Any,
     *,
     policy: Inkling2KVPolicy = "GTKV_4Bit_SO4_LoopWorkbench",
-    max_kv_mib: float = 192.0,
+    max_kv_mib: float = 128.0,
     max_global_slots: int | None = None,
     group_size: int = 64,
     bits: int = 4,
@@ -605,12 +611,15 @@ def patch_inkling2_gtkv_attention(model: Any) -> Any:
       - Query-dependent learned attention sinks ``sink_proj(x)`` preserved 100% untouched in softmax.
       - Fused 4-bit ``quantized_scaled_dot_product_attention(..., sinks=sinks)`` during decode (``L <= 32``).
     """
+    import inspect
     import mlx.core as mx
     from mlx_gtkv.cache import MLXQuantizedRollingKVCache, MLXRollingKVCache
     from mlx_gtkv.rotor import apply_so4_inverse, apply_so4_rotor, measure_so4_smoothing_stats
     from mlx_vlm.models.base import kv_sequence_length, quantized_scaled_dot_product_attention
     from mlx_vlm.models.inkling.language import banded_additive_mask
     from mlx_vlm.models.inkling2.language import Attention
+
+    _qsdpa_supports_sinks = "sinks" in inspect.signature(quantized_scaled_dot_product_attention).parameters
 
     if not getattr(Attention, "_mlx_gtkv_inkling2_hooked", False):
         orig_call = Attention.__call__
@@ -717,7 +726,7 @@ def patch_inkling2_gtkv_attention(model: Any) -> Any:
 
             k_deq_cache = None
             if packed:
-                if length <= 32:
+                if length <= 32 and _qsdpa_supports_sinks:
                     # Fused native Metal 4-bit quantized SDPA with learned sinks in softmax denominator!
                     out = quantized_scaled_dot_product_attention(
                         q_eff,
@@ -730,7 +739,8 @@ def patch_inkling2_gtkv_attention(model: Any) -> Any:
                         sinks=sinks,
                     )
                 else:
-                    # Chunk prefill: dequantize ONE global visit at a time (~15 MB) into FlashAttention
+                    # Prefill or mlx-vlm builds whose quantized_scaled_dot_product_attention lacks `sinks=`:
+                    # dequantize ONE global visit at a time (~15 MB) into exact sink-augmented FlashAttention.
                     k_deq_cache = mx.dequantize(
                         *k_state, group_size=int(kv.group_size), bits=int(kv.bits), dtype=q_eff.dtype
                     )
@@ -1034,10 +1044,17 @@ def generate_inkling2_greedy(
     eos_token_id: int | None = 200006,
     chunk_size: int = 256,
     keep_tail: int = 64,
+    decode_compact_headroom: int = 64,
 ) -> tuple[list[int], dict[str, Any]]:
-    """Greedy ``temperature=0.0`` prefill + decode loop for ``Inkling-2-Mini`` with ``GT-KV``."""
+    """Greedy ``temperature=0.0`` prefill + decode loop for ``Inkling-2-Mini`` with ``GT-KV``.
+
+    Enforces ``target_budgets`` during both chunked prefill and token-by-token decode (evicting
+    with a bounded hysteresis headroom when any global pass exceeds its active budget so decode
+    never drifts past the configured KV cap) and reports live post-decode KV sizes/bytes.
+    """
     import mlx.core as mx
 
+    cfg = config or MLXGTKVConfig()
     lm = model.language_model if hasattr(model, "language_model") else model
     logits, pf_info = prefill_inkling2_chunked(
         model,
@@ -1046,7 +1063,7 @@ def generate_inkling2_greedy(
         global_visits,
         policy=policy,
         target_budgets=target_budgets,
-        config=config,
+        config=cfg,
         chunk_size=chunk_size,
         keep_tail=keep_tail,
         is_query_turn=True,
@@ -1054,21 +1071,66 @@ def generate_inkling2_greedy(
     tok = int(mx.argmax(logits[:, -1, :], axis=-1).item())
     generated: list[int] = []
     if eos_token_id is not None and tok == int(eos_token_id):
-        return generated, {**pf_info, "decode_tokens": 0, "decode_s": 0.0, "decode_tok_s": 0.0}
+        return generated, {
+            **pf_info,
+            "decode_tokens": 0,
+            "decode_s": 0.0,
+            "decode_tok_s": 0.0,
+            "decode_compactions": 0,
+        }
     generated.append(tok)
+
+    g_kvs = [cache[gv.visit_idx][0] for gv in global_visits]
+    enforce_decode_cap = policy != "Uncompressed_Global_BF16_KV" and target_budgets is not None
+    min_slots = int(cfg.k_sink) + max(4, int(keep_tail)) + 2
+    decode_compactions = 0
 
     t0 = time.perf_counter()
     for _ in range(max(0, int(max_tokens) - 1)):
         step_in = mx.array([[tok]], dtype=mx.int32)
         out = lm(step_in, cache=cache)
         tok = int(mx.argmax(out.logits[:, -1, :], axis=-1).item())
+
+        if enforce_decode_cap and target_budgets is not None:
+            cur_sizes = [int(kv.size()) for kv in g_kvs]
+            eff_cap = waterfill_active_global_budgets(cur_sizes, target_budgets, min_slots=min_slots)
+            if any(sz > int(b_lim) for sz, b_lim in zip(cur_sizes, eff_cap)):
+                hr = max(0, int(decode_compact_headroom))
+                compact_targets = [
+                    max(min_slots, int(b_lim) - min(hr, max(0, int(b_lim) - min_slots)))
+                    if sz > int(b_lim)
+                    else int(b_lim)
+                    for sz, b_lim in zip(cur_sizes, eff_cap)
+                ]
+                res = compact_inkling2_global_caches(
+                    cache,
+                    global_visits,
+                    target_budgets=compact_targets,
+                    config=cfg,
+                    is_query_turn=False,
+                    keep_tail=keep_tail,
+                    dynamic_waterfill=False,
+                )
+                if res.get("compacted"):
+                    decode_compactions += 1
+
         if eos_token_id is not None and tok == int(eos_token_id):
             break
         generated.append(tok)
     elapsed = max(time.perf_counter() - t0, 1e-6)
     n_dec = max(0, len(generated) - 1)
+    post_global_bytes = global_kv_nbytes(cache, global_visits)
+    post_local_bytes = local_kv_nbytes(cache, global_visits)
     return generated, {
         **pf_info,
+        "prefill_global_kv_mib": pf_info["global_kv_mib"],
+        "global_kv_bytes": post_global_bytes,
+        "global_kv_mib": round(post_global_bytes / (1024.0**2), 3),
+        "local_kv_bytes": post_local_bytes,
+        "local_kv_mib": round(post_local_bytes / (1024.0**2), 3),
+        "global_sizes": [int(kv.size()) for kv in g_kvs],
+        "n_compactions": int(pf_info["n_compactions"]) + int(decode_compactions),
+        "decode_compactions": int(decode_compactions),
         "decode_tokens": len(generated),
         "decode_s": round(elapsed, 4),
         "decode_tok_s": round(n_dec / elapsed, 2) if n_dec > 0 else 0.0,
