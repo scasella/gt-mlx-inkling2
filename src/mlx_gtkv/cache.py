@@ -328,6 +328,9 @@ class MLXQuantizedRollingKVCache:
             el_per_int = 8 * mx.uint32.size // self.bits
             if self.keys is None or (prev_len + 1) > int(self.keys[0].shape[2]):
                 step = self.decode_step
+                if self.max_size is not None:
+                    cap_rem = int(self.max_size) - prev_len
+                    step = max(1, min(step, cap_rem)) if cap_rem > 0 else 1
                 shape = (bsz, n_kv_heads, step)
 
                 def _init_quant(dim: int, dtype: Any) -> QuantTuple:

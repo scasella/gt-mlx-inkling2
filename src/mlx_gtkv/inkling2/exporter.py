@@ -1305,14 +1305,43 @@ class _ShardedSafetensorsWriter:
         return int(total_disk), final_wm, shard_hashes
 
 
-def _validate_safe_export_dir(export_dir: Path, upstream_dir: Path, *, overwrite: bool) -> None:
-    """Refuse destructive overwrites unless explicitly opted in, and never touch dangerous paths."""
+def _norm_fs_path(p: Path) -> Path:
+    """Resolve symlinks and normalize case on case-insensitive filesystems (macOS APFS/HFS+)."""
+    return Path(os.path.normcase(os.path.realpath(str(p.expanduser()))))
+
+
+def _paths_overlap(a: Path, b: Path) -> bool:
+    """Return True if ``a`` and ``b`` refer to the same directory or one contains the other."""
+    na, nb = _norm_fs_path(a), _norm_fs_path(b)
+    if na == nb or na in nb.parents or nb in na.parents:
+        return True
+    try:
+        if a.exists() and b.exists() and os.path.samefile(a, b):
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def _validate_safe_export_dir(
+    export_dir: Path,
+    upstream_dir: Path,
+    *,
+    calib_dir: Path | None = None,
+    overwrite: bool,
+) -> None:
+    """Refuse destructive overwrites unless explicitly opted in, and never touch dangerous or input paths."""
     exp_res = export_dir.expanduser().resolve()
-    up_res = upstream_dir.expanduser().resolve()
     home_res = Path.home().resolve()
-    if exp_res in {Path("/"), home_res, up_res} or exp_res in up_res.parents or up_res in exp_res.parents:
+    if _norm_fs_path(exp_res) in {_norm_fs_path(Path("/")), _norm_fs_path(home_res)}:
+        raise ValueError(f"Refusing unsafe --export-dir {exp_res} (must not be / or home directory).")
+    if _paths_overlap(exp_res, upstream_dir):
         raise ValueError(
-            f"Refusing unsafe --export-dir {exp_res} (must not be /, home, upstream_dir, or nested with upstream_dir)."
+            f"Refusing unsafe --export-dir {exp_res} (must not equal or nest with upstream_dir {upstream_dir})."
+        )
+    if calib_dir is not None and _paths_overlap(exp_res, calib_dir):
+        raise ValueError(
+            f"Refusing unsafe --export-dir {exp_res} (must not equal or nest with calib_dir {calib_dir})."
         )
     if exp_res.exists():
         if not exp_res.is_dir():
@@ -1322,6 +1351,10 @@ def _validate_safe_export_dir(export_dir: Path, upstream_dir: Path, *, overwrite
                 f"Refusing to overwrite non-empty --export-dir {exp_res}. "
                 "Specify an empty/new directory or pass --overwrite explicitly."
             )
+
+
+def _is_full_commit_sha(val: Any) -> bool:
+    return isinstance(val, str) and len(val) == 40 and all(ch in "0123456789abcdefABCDEF" for ch in val)
 
 
 def _detect_upstream_provenance(
@@ -1335,18 +1368,22 @@ def _detect_upstream_provenance(
     if prov_file.is_file():
         try:
             loaded = json.loads(prov_file.read_text(encoding="utf-8"))
+            resolved_sha = loaded.get("resolved_commit_sha")
+            verified = _is_full_commit_sha(resolved_sha)
             return {
-                "upstream_repo": upstream_repo or loaded.get("repo_id") or UPSTREAM_REPO,
-                "upstream_commit_sha": upstream_revision or loaded.get("resolved_commit_sha") or "unverified_local",
-                "upstream_revision_verified": bool(upstream_revision or loaded.get("resolved_commit_sha")),
+                "upstream_repo": loaded.get("repo_id") or upstream_repo or UPSTREAM_REPO,
+                "upstream_commit_sha": resolved_sha if verified else "unverified_resolved_revision",
+                "upstream_requested_revision": loaded.get("requested_revision") or upstream_revision,
+                "upstream_revision_verified": bool(verified),
             }
         except Exception:
             pass
     cfg_p = upstream_dir / "config.json"
     return {
         "upstream_repo": upstream_repo or f"local:{upstream_dir.name}",
-        "upstream_commit_sha": upstream_revision or "unverified_local",
-        "upstream_revision_verified": bool(upstream_revision),
+        "upstream_commit_sha": "unverified_local",
+        "upstream_requested_revision": upstream_revision,
+        "upstream_revision_verified": False,
         "upstream_config_sha256": _sha256_file(cfg_p) if cfg_p.is_file() else None,
     }
 
@@ -1377,7 +1414,7 @@ def export_gt_mlx_checkpoint(
     )
     from mlx_vlm.models.inkling2 import Model, ModelConfig
 
-    _validate_safe_export_dir(export_dir, upstream_dir, overwrite=overwrite)
+    _validate_safe_export_dir(export_dir, upstream_dir, calib_dir=calib_dir, overwrite=overwrite)
     assert_min_free_ssd(22.0, export_dir.parent if export_dir.parent.exists() else Path("/tmp"))
     init_metal_limits(16.0)
     t0 = time.perf_counter()
@@ -1426,7 +1463,10 @@ def export_gt_mlx_checkpoint(
     )
 
     if export_dir.exists() and any(export_dir.iterdir()):
-        # Only reached when overwrite=True was validated above AND calibration/planning succeeded.
+        if not overwrite:
+            raise FileExistsError(
+                f"Refusing to overwrite non-empty --export-dir {export_dir} (populated after validation)."
+            )
         purge_dir(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
     writer = _ShardedSafetensorsWriter(export_dir)
@@ -1716,22 +1756,28 @@ def materialize_gt_mlx_checkpoint_cli(
     upstream_revision: str | None = UPSTREAM_COMMIT_SHA,
 ) -> dict[str, Any]:
     """Reusable entry point called by ``gt-mlx-inkling quantize``."""
+    import tempfile
+
     ephemeral_dir.mkdir(parents=True, exist_ok=True)
+    cd = calib_dir or (ephemeral_dir / "calib")
     temp_up = False
     up = upstream_dir
     if up is not None:
-        _validate_safe_export_dir(export_dir, up, overwrite=overwrite)
+        _validate_safe_export_dir(export_dir, up, calib_dir=cd, overwrite=overwrite)
     else:
-        _validate_safe_export_dir(export_dir, ephemeral_dir / "cli_upstream", overwrite=overwrite)
-        up = ephemeral_dir / "cli_upstream"
-        download_upstream_inkling2(
-            up,
-            hf_cache_dir=ephemeral_dir / "hf_cache",
-            revision=upstream_revision,
-            include_mtp=include_mtp,
-        )
+        up = Path(tempfile.mkdtemp(prefix="cli_upstream_", dir=str(ephemeral_dir)))
         temp_up = True
-    cd = calib_dir or (ephemeral_dir / "calib")
+        try:
+            _validate_safe_export_dir(export_dir, up, calib_dir=cd, overwrite=overwrite)
+            download_upstream_inkling2(
+                up,
+                hf_cache_dir=ephemeral_dir / "hf_cache",
+                revision=upstream_revision,
+                include_mtp=include_mtp,
+            )
+        except Exception:
+            purge_dir(up)
+            raise
     try:
         if not (cd / "layer_23_stats.npz").is_file() or not (cd / "calibration_loop_torque.json").is_file():
             _run_stage_subprocess("prepare-data", upstream_dir=up, ephemeral_dir=ephemeral_dir)
@@ -1750,7 +1796,6 @@ def materialize_gt_mlx_checkpoint_cli(
             include_mtp=include_mtp,
             overwrite=overwrite,
             upstream_repo=UPSTREAM_REPO if temp_up else None,
-            upstream_revision=upstream_revision if temp_up else None,
         )
     finally:
         if temp_up and up is not None:

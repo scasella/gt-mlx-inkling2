@@ -205,7 +205,8 @@ def waterfill_active_global_budgets(
     if sum(cur) <= total_cap:
         return list(cur)
 
-    lo = [min(c, max(1, int(min_slots))) for c in cur]
+    eff_min = min(max(1, int(min_slots)), max(1, total_cap // n))
+    lo = [min(c, tgt[i], eff_min) for i, c in enumerate(cur)]
     hi = list(cur)
     if sum(lo) >= total_cap:
         return lo
@@ -272,7 +273,7 @@ def inkling2_global_kv_bytes_per_token(
 
 
 def inkling2_max_global_slots_for_mib(
-    max_kv_mib: float = 192.0,
+    max_kv_mib: float = 128.0,
     *,
     n_global_visits: int = 8,
     n_kv_heads: int = 8,
@@ -846,10 +847,16 @@ def compact_inkling2_global_caches(
         return {"compacted": True, "mode": "sliding_truncate", "sizes": [kv.size() for kv in g_kvs]}
 
     cur_sizes = [kv.size() for kv in g_kvs]
-    k_sink = int(config.k_sink)
-    tail_eff = min(int(keep_tail), max(4, min(cur_sizes) - k_sink - 2)) if cur_sizes else int(keep_tail)
+    min_tgt = min(int(b) for b in target_budgets) if target_budgets else 1
+    k_sink_eff = min(int(config.k_sink), max(1, min_tgt - 2))
+    max_cur_tail = max(1, min(cur_sizes) - k_sink_eff - 1) if cur_sizes else 1
+    tail_eff = min(int(keep_tail), max(1, min_tgt - k_sink_eff - 1), max_cur_tail)
     eff_budgets = (
-        waterfill_active_global_budgets(cur_sizes, target_budgets, min_slots=k_sink + max(4, tail_eff) + 2)
+        waterfill_active_global_budgets(
+            cur_sizes,
+            target_budgets,
+            min_slots=min(min_tgt, k_sink_eff + tail_eff + 1),
+        )
         if dynamic_waterfill
         else [int(b) for b in target_budgets]
     )
@@ -886,7 +893,7 @@ def compact_inkling2_global_caches(
         gmax_list,
         gdisp_list,
         coord_focus_psi,
-        k_sink=k_sink,
+        k_sink=k_sink_eff,
         keep_tail=tail_eff,
         config=config,
         quant_bits=q_bits,
@@ -901,7 +908,7 @@ def compact_inkling2_global_caches(
             sc,
             k_cur=k_cur,
             budget=int(b_target),
-            k_sink=k_sink,
+            k_sink=k_sink_eff,
             keep_tail=tail_eff,
         )
         kv.compact(keep_idx)
@@ -1082,37 +1089,49 @@ def generate_inkling2_greedy(
 
     g_kvs = [cache[gv.visit_idx][0] for gv in global_visits]
     enforce_decode_cap = policy != "Uncompressed_Global_BF16_KV" and target_budgets is not None
-    min_slots = int(cfg.k_sink) + max(4, int(keep_tail)) + 2
+    min_tgt = min(int(b) for b in target_budgets) if target_budgets else 1
+    k_sink_eff = min(int(cfg.k_sink), max(1, min_tgt - 2))
+    tail_eff = min(int(keep_tail), max(1, min_tgt - k_sink_eff - 1))
+    min_slots = min(min_tgt, k_sink_eff + tail_eff + 1)
     decode_compactions = 0
+
+    def _enforce_decode_budget(*, reserve_for_next_append: bool) -> None:
+        nonlocal decode_compactions
+        if not enforce_decode_cap or target_budgets is None:
+            return
+        cur_sizes = [int(kv.size()) for kv in g_kvs]
+        next_sizes = [sz + (1 if reserve_for_next_append else 0) for sz in cur_sizes]
+        eff_cap = waterfill_active_global_budgets(next_sizes, target_budgets, min_slots=min_slots)
+        if any(nsz > int(b_lim) for nsz, b_lim in zip(next_sizes, eff_cap)):
+            hr = max(1 if reserve_for_next_append else 0, int(decode_compact_headroom))
+            compact_targets = []
+            for sz, nsz, b_lim in zip(cur_sizes, next_sizes, eff_cap):
+                b_i = int(b_lim)
+                if nsz > b_i:
+                    floor_i = min(b_i - (1 if reserve_for_next_append and b_i > 1 else 0), min_slots)
+                    drop = min(hr, max(1 if reserve_for_next_append else 0, b_i - floor_i))
+                    compact_targets.append(max(1, b_i - drop))
+                else:
+                    compact_targets.append(b_i)
+            res = compact_inkling2_global_caches(
+                cache,
+                global_visits,
+                target_budgets=compact_targets,
+                config=cfg,
+                is_query_turn=False,
+                keep_tail=tail_eff,
+                dynamic_waterfill=False,
+            )
+            if res.get("compacted"):
+                decode_compactions += 1
 
     t0 = time.perf_counter()
     for _ in range(max(0, int(max_tokens) - 1)):
+        _enforce_decode_budget(reserve_for_next_append=True)
         step_in = mx.array([[tok]], dtype=mx.int32)
         out = lm(step_in, cache=cache)
         tok = int(mx.argmax(out.logits[:, -1, :], axis=-1).item())
-
-        if enforce_decode_cap and target_budgets is not None:
-            cur_sizes = [int(kv.size()) for kv in g_kvs]
-            eff_cap = waterfill_active_global_budgets(cur_sizes, target_budgets, min_slots=min_slots)
-            if any(sz > int(b_lim) for sz, b_lim in zip(cur_sizes, eff_cap)):
-                hr = max(0, int(decode_compact_headroom))
-                compact_targets = [
-                    max(min_slots, int(b_lim) - min(hr, max(0, int(b_lim) - min_slots)))
-                    if sz > int(b_lim)
-                    else int(b_lim)
-                    for sz, b_lim in zip(cur_sizes, eff_cap)
-                ]
-                res = compact_inkling2_global_caches(
-                    cache,
-                    global_visits,
-                    target_budgets=compact_targets,
-                    config=cfg,
-                    is_query_turn=False,
-                    keep_tail=keep_tail,
-                    dynamic_waterfill=False,
-                )
-                if res.get("compacted"):
-                    decode_compactions += 1
+        _enforce_decode_budget(reserve_for_next_append=False)
 
         if eos_token_id is not None and tok == int(eos_token_id):
             break

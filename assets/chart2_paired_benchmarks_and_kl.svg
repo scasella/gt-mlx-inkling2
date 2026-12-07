@@ -4,7 +4,7 @@ text { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica
 </style>
 <rect x="2.0" y="2.0" width="1416.0" height="856.0" rx="14.0" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2.00"/>
 <text x="36.0" y="40.0" font-size="20.0" font-weight="700" fill="#0f172a" text-anchor="start">Head-to-Head Paired Benchmarks (N = 400), Upstream Teacher KL &amp; M4 Pro Decode Throughput</text>
-<text x="36.0" y="63.0" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Exact Byte-Parity Showdown on Apple M4 Pro (24 GB) | Two-Sided Exact McNemar &amp; Paired Wilcoxon Signed-Rank Tests | 0 Calibration/Eval Overlap</text>
+<text x="36.0" y="63.0" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Exact Byte-Parity Showdown on Apple M4 Pro (24 GB) | Two-Sided Exact McNemar &amp; Paired Wilcoxon Signed-Rank Tests | 0 Calib/KL Overlap &amp; Disjoint Eval Domains</text>
 <rect x="36.0" y="86.0" width="876.0" height="690.0" rx="12.0" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.30"/>
 <text x="56.0" y="114.0" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="start">Panel A: Paired Task Accuracy Breakdown (Temperature = 0.0)</text>
 <text x="56.0" y="133.0" font-size="11.0" font-weight="400" fill="#0f766e" text-anchor="start">16 GB Tier: GSM8K +52.50 pp (63 vs 0 discordant, p = 2.17e-19), Pooled-400 +16.50 pp (p = 2.40e-13)</text>

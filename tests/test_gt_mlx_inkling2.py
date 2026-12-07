@@ -216,42 +216,84 @@ def test_gptq_experts_batch_beats_rtn_on_correlated_hessian() -> None:
 
 
 def test_cli_default_calib_json_resolves_from_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Installed console script `gt-mlx-inkling` resolves bundled package calibration JSON even from another cwd."""
+    """Installed console script `gt-mlx-inkling` resolves bundled package calibration JSON via importlib.resources."""
     from mlx_gtkv.inkling2 import cli as ink_cli
 
     monkeypatch.chdir(tmp_path)
     resolved = ink_cli._default_calib_json()
     assert resolved.is_file(), f"Expected calibration_loop_torque.json, got {resolved}"
+    # Must resolve directly to the bundled package resource (not top-level checkout fallback)
+    assert resolved.parent.name == "data" and resolved.parents[1].name == "inkling2", f"Unexpected path: {resolved}"
     assert resolved.read_bytes() == (DATA_DIR / "calibration_loop_torque.json").read_bytes()
     assert (DATA_DIR / "dataset_provenance.json").is_file()
 
 
 def test_exporter_safety_guards_and_provenance(tmp_path: Path) -> None:
-    """Exporter refuses destructive overwrite by default and never fabricates commit SHAs for local dirs."""
+    """Exporter protects existing dirs, calib_dir, case-variant paths, and never fabricates verified SHAs."""
     from mlx_gtkv.inkling2.exporter import _detect_upstream_provenance, _validate_safe_export_dir
 
     up_dir = tmp_path / "upstream"
     up_dir.mkdir()
     (up_dir / "config.json").write_text('{"model_type": "inkling2_loop"}\n', encoding="utf-8")
 
+    calib_dir = tmp_path / "calib_stats"
+    calib_dir.mkdir()
+
     out_dir = tmp_path / "existing_export"
     out_dir.mkdir()
     (out_dir / "keep_me.txt").write_text("user data", encoding="utf-8")
 
     with pytest.raises(FileExistsError):
-        _validate_safe_export_dir(out_dir, up_dir, overwrite=False)
-    # Must still be intact
+        _validate_safe_export_dir(out_dir, up_dir, calib_dir=calib_dir, overwrite=False)
     assert (out_dir / "keep_me.txt").read_text(encoding="utf-8") == "user data"
 
-    # Explicit overwrite allowed, but overlapping upstream_dir is always rejected
-    _validate_safe_export_dir(out_dir, up_dir, overwrite=True)
+    # Explicit overwrite allowed on disjoint dir, but overlapping upstream_dir or calib_dir is always rejected
+    _validate_safe_export_dir(out_dir, up_dir, calib_dir=calib_dir, overwrite=True)
     with pytest.raises(ValueError):
-        _validate_safe_export_dir(up_dir, up_dir, overwrite=True)
+        _validate_safe_export_dir(up_dir, up_dir, calib_dir=calib_dir, overwrite=True)
+    with pytest.raises(ValueError):
+        _validate_safe_export_dir(calib_dir, up_dir, calib_dir=calib_dir, overwrite=True)
+    with pytest.raises(ValueError):
+        _validate_safe_export_dir(tmp_path, up_dir, calib_dir=calib_dir, overwrite=True)
+    # Case-variant spelling of upstream_dir on macOS case-insensitive FS must also be rejected
+    if (tmp_path / "UPSTREAM").exists():
+        with pytest.raises(ValueError):
+            _validate_safe_export_dir(tmp_path / "UPSTREAM", up_dir, calib_dir=calib_dir, overwrite=True)
 
-    prov = _detect_upstream_provenance(up_dir)
-    assert prov["upstream_revision_verified"] is False
-    assert prov["upstream_commit_sha"] == "unverified_local"
-    assert prov["upstream_config_sha256"] is not None
+    # Local directory must never be marked verified even if a revision argument is supplied
+    prov_local = _detect_upstream_provenance(up_dir, upstream_revision="main")
+    assert prov_local["upstream_revision_verified"] is False
+    assert prov_local["upstream_commit_sha"] == "unverified_local"
+    assert prov_local["upstream_config_sha256"] is not None
+
+    # Provenance file with non-SHA branch name must NOT be marked verified
+    (up_dir / ".gt_mlx_upstream_provenance.json").write_text(
+        json.dumps({"repo_id": "thinkingmachines/Inkling-2-Mini", "requested_revision": "main", "resolved_commit_sha": "main"}),
+        encoding="utf-8",
+    )
+    prov_branch = _detect_upstream_provenance(up_dir, upstream_revision="main")
+    assert prov_branch["upstream_revision_verified"] is False
+    assert prov_branch["upstream_commit_sha"] == "unverified_resolved_revision"
+
+    # Provenance file with 40-hex resolved SHA is preferred over a branch argument
+    sha40 = "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9"
+    (up_dir / ".gt_mlx_upstream_provenance.json").write_text(
+        json.dumps({"repo_id": "thinkingmachines/Inkling-2-Mini", "requested_revision": "main", "resolved_commit_sha": sha40}),
+        encoding="utf-8",
+    )
+    prov_sha = _detect_upstream_provenance(up_dir, upstream_revision="main")
+    assert prov_sha["upstream_revision_verified"] is True
+    assert prov_sha["upstream_commit_sha"] == sha40
+
+
+def test_gtkv_default_budget_and_small_waterfill_floor() -> None:
+    """Default sizing helper targets 128 MiB (14,560 slots/pass) and small budgets respect total_cap."""
+    assert gkl.inkling2_max_global_slots_for_mib() == 14560
+    small_cur = [69] * 8
+    small_tgt = [64] * 8
+    wf_small = gkl.waterfill_active_global_budgets(small_cur, small_tgt, min_slots=70)
+    assert sum(wf_small) <= sum(small_tgt)
+    assert all(b <= 64 for b in wf_small)
 
 def test_locked_telemetry_byte_parity_zero_leakage_and_observatory_js() -> None:
     audit_path = DATA_DIR / "wave15_audit_summary.json"
@@ -425,7 +467,40 @@ def test_toy_inkling2_loop_gt_mlx_and_gt_kv_metal() -> None:
             assert stats["n_compactions"] >= 1
             assert stats["decode_compactions"] >= 1
             assert sum(stats["global_sizes"]) <= sum(meta_4b["global_budgets"])
+            alloc_slots = sum(int(c_4b[gv.visit_idx][0].keys[0].shape[2]) for gv in gvs_4b)
+            assert alloc_slots <= sum(meta_4b["global_budgets"])
             assert stats["global_kv_bytes"] == gkl.global_kv_nbytes(c_4b, gvs_4b)
+
+        # Boundary allocation check: starting at max_size - 1 (63) and decoding past cap with default keep_tail=64
+        c_bnd, gvs_bnd, meta_bnd = gkl.make_inkling2_gtkv_cache(lm, policy="GTKV_4Bit_SO4_Uniform", max_global_slots=64)
+        gen_bnd, stats_bnd = gkl.generate_inkling2_greedy(
+            lm,
+            mx.array(rng.integers(0, 256, size=(1, 63), dtype=np.int32)),
+            c_bnd,
+            gvs_bnd,
+            policy="GTKV_4Bit_SO4_Uniform",
+            target_budgets=meta_bnd["global_budgets"],
+            max_tokens=8,
+            eos_token_id=None,
+            chunk_size=63,
+            keep_tail=64,
+        )
+        assert len(gen_bnd) == 8
+        assert sum(stats_bnd["global_sizes"]) <= sum(meta_bnd["global_budgets"])
+        alloc_bnd = sum(int(c_bnd[gv.visit_idx][0].keys[0].shape[2]) for gv in gvs_bnd)
+        assert alloc_bnd <= sum(meta_bnd["global_budgets"])
+
+        # Exact default 128 MiB (14,560 slots/pass, bf16 scales/biases) boundary check: 14,559 + 1 must NOT overshoot 128 MiB
+        kv_128 = MLXQuantizedRollingKVCache(max_size=14560, bits=4, group_size=64, use_so4_rotor=True)
+        k_pre = mx.zeros((1, 8, 14559, 128), dtype=mx.bfloat16)
+        v_pre = mx.zeros((1, 8, 14559, 128), dtype=mx.bfloat16)
+        kv_128.update_and_fetch(k_pre, v_pre)
+        k_one = mx.zeros((1, 8, 1, 128), dtype=mx.bfloat16)
+        v_one = mx.zeros((1, 8, 1, 128), dtype=mx.bfloat16)
+        kv_128.update_and_fetch(k_one, v_one)
+        assert kv_128.size() == 14560
+        assert int(kv_128.keys[0].shape[2]) == 14560
+        assert 8 * kv_128.nbytes == 134_184_960 <= 128 * (1024**2)
 
         # Verify decode works cleanly even on mlx-vlm builds whose quantized_scaled_dot_product_attention lacks `sinks=`
         import mlx_vlm.models.base as _vlm_base

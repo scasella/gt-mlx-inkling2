@@ -342,7 +342,7 @@ def build_chart1_pareto(audit: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         pw, ph, py = 624, 576, 150
         c.rect(px, py, pw, ph, fill="#ffffff", stroke="#cbd5e1", stroke_width=1.3, rx=12)
         c.text(px + 20, py + 28, ptitle, size=14.5, bold=True, fill="#0f172a")
-        sub = "GSM8K (120) + MBPP (80) + ARC-C/MMLU-STEM (160) + Tool-JSON (40)" if p_idx == 0 else "Exact step-by-step numerical solve rate (0 calibration overlap)"
+        sub = "GSM8K (120) + MBPP (80) + ARC-C/MMLU-STEM (160) + Tool-JSON (40)" if p_idx == 0 else "Exact step-by-step solve rate (0 Calib/KL overlap; disjoint eval domains)"
         c.text(px + 20, py + 47, sub, size=11, fill="#64748b")
 
         gx, gy, gw, gh = px + 66, py + 76, pw - 96, 424
@@ -462,7 +462,7 @@ def build_chart2_benchmarks_and_kl(audit: dict[str, Any], out_dir: Path) -> dict
     c.text(36, 40, "Head-to-Head Paired Benchmarks (N = 400), Upstream Teacher KL & M4 Pro Decode Throughput", size=20, bold=True, fill="#0f172a")
     c.text(
         36, 63,
-        "Exact Byte-Parity Showdown on Apple M4 Pro (24 GB) | Two-Sided Exact McNemar & Paired Wilcoxon Signed-Rank Tests | 0 Calibration/Eval Overlap",
+        "Exact Byte-Parity Showdown on Apple M4 Pro (24 GB) | Two-Sided Exact McNemar & Paired Wilcoxon Signed-Rank Tests | 0 Calib/KL Overlap & Disjoint Eval Domains",
         size=12.2, fill="#475569",
     )
 
