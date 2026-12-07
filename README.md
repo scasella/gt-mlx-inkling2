@@ -4,9 +4,12 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
-Pre-quantized native `mlx-vlm` Drop-In checkpoints on Hugging Face:
-- **16 GB / 18 GB Mac Default (`9.06 GiB`):** [`scasella91/Inkling-2-Mini-GT-MLX-2bit`](https://huggingface.co/scasella91/Inkling-2-Mini-GT-MLX-2bit)
-- **24 GB+ Mac Flagship (`11.91 GiB`):** [`scasella91/Inkling-2-Mini-GT-MLX-3bit`](https://huggingface.co/scasella91/Inkling-2-Mini-GT-MLX-3bit)
+Pre-quantized native `mlx-vlm` Drop-In checkpoints & live interactive observatory:
+- **1-Click Live Interactive Observatory (Zero-CDN):** [GitHub Pages](https://scasella.github.io/gt-mlx-inkling2/) · [Hugging Face Static Space](https://huggingface.co/spaces/scasella91/Inkling-2-Mini-GT-MLX-Observatory)
+- **16 GB / 18 GB Mac Tier (`9.06 GiB` trunk):** [`scasella91/Inkling-2-Mini-GT-MLX-2bit`](https://huggingface.co/scasella91/Inkling-2-Mini-GT-MLX-2bit)
+- **24 GB+ Mac Flagship (`11.91 GiB` trunk):** [`scasella91/Inkling-2-Mini-GT-MLX-3bit`](https://huggingface.co/scasella91/Inkling-2-Mini-GT-MLX-3bit)
+
+[![35s Split-Screen Apple Silicon Showcase](./assets/demo_inkling2_gt_mlx_128k.gif)](./assets/demo_inkling2_gt_mlx_128k.mp4)
 
 ---
 
