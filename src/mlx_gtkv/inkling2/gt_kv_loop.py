@@ -952,12 +952,13 @@ def _assign_step_alloc_caps(
     min_slots: int,
     max_step_slack: int = 64,
 ) -> list[int]:
-    """Assign per-pass ``_alloc_cap`` so total allocated buffer slots never exceed ``sum(target_budgets)``.
+    """Assign per-pass ``_alloc_cap`` for steady-state global KV budget enforcement.
 
     When well below the global cap, grants up to ``max_step_slack`` (64) slots of amortized
-    decode pre-allocation headroom per pass so throughput is preserved; near the cap boundary
-    (e.g. singleton prefill or 14,559 -> 14,560), slack shrinks cleanly to 0 so neither
-    ``LoopWorkbench`` nor ``Uniform`` nor 16-bit parity overshoots the physical KV budget.
+    decode pre-allocation headroom per pass so throughput is preserved; near the cap boundary,
+    slack shrinks cleanly to 0 so steady-state post-compaction K/V buffers never overshoot
+    ``sum(target_budgets)`` (note: multi-token prefill temporarily holds up to ``chunk_size``
+    incoming tokens before chunk-end compaction).
     """
     cur_sizes = [int(kv.size()) for kv in g_kvs]
     next_sizes = [sz + max(0, int(incoming_tokens)) for sz in cur_sizes]
@@ -1074,6 +1075,19 @@ def prefill_inkling2_chunked(
                 )
                 if res.get("compacted"):
                     n_compactions += 1
+                # If a pre-existing cache was reused with a smaller budget, trim excess allocated padding
+                total_slot_cap_pf = sum(int(b) for b in target_budgets)
+                alloc_total_pf = sum(
+                    int(kv.keys[0].shape[2])
+                    if (getattr(kv, "keys", None) is not None and not isinstance(kv.keys, mx.array))
+                    else (int(kv.keys.shape[2]) if getattr(kv, "keys", None) is not None else int(kv.size()))
+                    for kv in g_kvs
+                )
+                if total_slot_cap_pf > 0 and alloc_total_pf > total_slot_cap_pf:
+                    for kv in g_kvs:
+                        if hasattr(kv, "trim_to_active"):
+                            kv.trim_to_active()
+                    mx.eval(*[kv.active_kv() for kv in g_kvs])
 
             # Clear temporary smoothing sink after first chunk so we don't duplicate
             if capture_smoothing_stats and smoothing_sink:

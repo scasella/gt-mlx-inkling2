@@ -556,8 +556,34 @@ def test_toy_inkling2_loop_gt_mlx_and_gt_kv_metal() -> None:
             ]
             assert sum(alloc_sg) == sum(meta_sg["global_budgets"])
 
+        # Reusing a cache at a reduced budget with max_tokens=1 must trim leftover allocated padding
+        c_ru, gvs_ru, _ = gkl.make_inkling2_gtkv_cache(lm, policy="GTKV_4Bit_SO4_LoopWorkbench", max_global_slots=64)
+        gkl.generate_inkling2_greedy(
+            lm,
+            mx.array(rng.integers(0, 256, size=(1, 1), dtype=np.int32)),
+            c_ru,
+            gvs_ru,
+            policy="GTKV_4Bit_SO4_LoopWorkbench",
+            target_budgets=[64] * len(gvs_ru),
+            max_tokens=1,
+            eos_token_id=None,
+            chunk_size=1,
+        )
+        gkl.generate_inkling2_greedy(
+            lm,
+            mx.array(rng.integers(0, 256, size=(1, 1), dtype=np.int32)),
+            c_ru,
+            gvs_ru,
+            policy="GTKV_4Bit_SO4_LoopWorkbench",
+            target_budgets=[32] * len(gvs_ru),
+            max_tokens=1,
+            eos_token_id=None,
+            chunk_size=1,
+        )
+        assert sum(int(c_ru[gv.visit_idx][0].keys[0].shape[2]) for gv in gvs_ru) <= 32 * len(gvs_ru)
+
         # Asymmetric 8-pass LoopWorkbench 128 MiB (14,560 avg slots/pass, bf16) 14,559 -> 14,560 physical buffer cap check
-        wb_budgets = [12561, 14829, 17417, 15993, 15569, 16095, 12728, 11288]  # exact Wave 15 128 MiB budgets (sum == 116480)
+        wb_budgets = [12561, 14829, 17417, 18218, 16433, 13757, 11977, 11288]  # exact Wave 15 128 MiB budgets (sum == 116480)
         wb_kvs = [
             MLXQuantizedRollingKVCache(max_size=b_i, bits=4, group_size=64, use_so4_rotor=True) for b_i in wb_budgets
         ]

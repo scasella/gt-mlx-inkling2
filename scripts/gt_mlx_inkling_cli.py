@@ -209,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-kv-mib",
         type=float,
         default=128.0,
-        help="Hard global KV cache RAM cap in MiB (default 128.0 = 14,560 slots/pass = 127.969 MiB)",
+        help="Steady-state post-compaction global KV cache cap in MiB (default 128.0 = 14,560 slots/pass = 127.969 MiB; prefill chunks add up to +chunk_size transient tokens before compaction)",
     )
     p_g.add_argument("--max-global-slots", type=int, default=None, help="Optional explicit average slots per global pass")
     p_g.add_argument("--max-tokens", type=int, default=256, help="Maximum tokens to generate")
